@@ -25,9 +25,12 @@ jarvis-ear-core.workspace = true
 jarvis-protocol.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
 thiserror.workspace = true
 anyhow.workspace = true
+
+# Journal vers logcat (`src/logging.rs`) : seulement sur Android.
+[target.'cfg(target_os = "android")'.dependencies]
+tracing-subscriber.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

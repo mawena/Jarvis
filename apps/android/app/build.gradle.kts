@@ -54,5 +54,7 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     // Lecture du QR code de `jarvis pair` (zxing core seulement, sans AndroidX).
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // Connexion à CCS hors du fil principal (écran « Connexion à CCS »).
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     testImplementation("junit:junit:4.13.2")
 }

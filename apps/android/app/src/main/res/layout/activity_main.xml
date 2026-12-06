@@ -82,6 +82,16 @@
             android:layout_height="wrap_content"
             android:max="50" />
 
+        <TextView
+            android:id="@+id/ccs_state"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="16dp" />
+        <Button
+            android:id="@+id/ccs_button"
+            style="@style/StepButton"
+            android:text="@string/action_ccs" />
+
         <Button
             android:id="@+id/unpair_button"
             android:layout_width="match_parent"

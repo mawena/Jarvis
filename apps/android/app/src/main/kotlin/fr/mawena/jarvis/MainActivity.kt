@@ -17,6 +17,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import fr.mawena.jarvis.ffi.MicView
+import fr.mawena.jarvis.ffi.ccsServer
 import fr.mawena.jarvis.ffi.hasWakeword
 import fr.mawena.jarvis.ffi.initLogging
 import fr.mawena.jarvis.ffi.libraryVersion
@@ -82,6 +83,9 @@ class MainActivity : Activity() {
         listenButton.setOnClickListener {
             if (ListenService.isRunning()) ListenService.stop(this) else ListenService.start(this)
             handler.postDelayed({ refresh() }, 300)
+        }
+        findViewById<Button>(R.id.ccs_button).setOnClickListener {
+            startActivity(Intent(this, CcsActivity::class.java))
         }
         findViewById<Button>(R.id.unpair_button).setOnClickListener { confirmUnpair() }
 
@@ -165,6 +169,10 @@ class MainActivity : Activity() {
         findViewById<TextView>(R.id.pair_state).text =
             if (brain != null) getString(R.string.step_pair_ok, brain) else getString(R.string.step_pair_none)
         findViewById<Button>(R.id.pair_button).text = getString(R.string.action_pair)
+
+        val ccs = ccsServer(dataDir)
+        findViewById<TextView>(R.id.ccs_state).text =
+            if (ccs != null) getString(R.string.ccs_state_on, ccs) else getString(R.string.ccs_state_off)
 
         val wake = hasWakeword(dataDir)
         step(R.id.wakeword_state, R.id.wakeword_button, wake,

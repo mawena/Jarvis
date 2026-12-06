@@ -53,6 +53,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".CcsActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".EnrollActivity"
             android:exported="false" />
 

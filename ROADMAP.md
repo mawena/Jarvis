@@ -221,4 +221,5 @@ est suivi dans la ROADMAP de CCS (phase 36).*
 - [x] 16.6 Bouton Jarvis dans la version web de CCS (branche CCS `feature/oreilles-jarvis`) ; bureau GTK à faire côté CCS
 - [x] 16.7 Bouton Jarvis dans les applis CCS iPhone et Android (Codemagic), raccourci Siri ; installées le 22/11, serveur CCS en préversion 1.1.90
 - [x] 16.8 Oreille Android : l'oreille existante (mot d'éveil) passe par CCS hors du Wi-Fi ; APK sur Codemagic
+- [ ] APK de l'oreille avec l'écran de connexion à CCS, installé sur le Pixel
 - [ ] 16.9 Essais réels : Pixel en 4G, iPhone, une autre machine (Charles)

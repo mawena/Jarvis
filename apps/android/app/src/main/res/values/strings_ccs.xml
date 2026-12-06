@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Connexion à CCS : relais de l'oreille hors du Wi-Fi du PC. -->
+<resources>
+    <string name="action_ccs">Connexion à CCS</string>
+    <string name="ccs_state_on">Relais CCS : %1$s (hors du Wi-Fi du PC)</string>
+    <string name="ccs_state_off">Relais CCS : non connecté (Wi-Fi du PC seulement)</string>
+
+    <string name="ccs_title">Connexion à CCS</string>
+    <string name="ccs_intro">Hors du Wi-Fi du PC, l\'oreille joint le cerveau par le relais de CCS. Le mot de passe sert une seule fois : il n\'est jamais enregistré.</string>
+    <string name="ccs_current_on">Connecté à %1$s</string>
+    <string name="ccs_current_off">Pas encore connecté à CCS</string>
+    <string name="ccs_server_hint">Serveur (ccs.mawena.cloud)</string>
+    <string name="ccs_server_default">ccs.mawena.cloud</string>
+    <string name="ccs_user_hint">Identifiant CCS</string>
+    <string name="ccs_password_hint">Mot de passe CCS</string>
+    <string name="ccs_code_hint">Code à 6 chiffres (TOTP)</string>
+    <string name="ccs_connect">Se connecter</string>
+    <string name="ccs_disconnect">Déconnecter</string>
+    <string name="ccs_busy">Connexion à CCS…</string>
+    <string name="ccs_missing">Remplissez le serveur, l\'identifiant, le mot de passe et le code.</string>
+    <string name="ccs_done">Connecté à %1$s : le relais sert dès le prochain démarrage de l\'écoute.</string>
+    <string name="ccs_done_restarted">Connecté à %1$s : l\'écoute redémarre avec le relais.</string>
+    <string name="ccs_disconnect_confirm">Déconnecter l\'oreille de CCS ? Elle ne joindra plus le PC qu\'en Wi-Fi.</string>
+    <string name="ccs_disconnected">Déconnecté de CCS : l\'oreille ne passe plus que par le Wi-Fi du PC.</string>
+
+    <string name="ccs_error_server">Adresse du serveur CCS invalide (%1$s). Exemple : ccs.mawena.cloud</string>
+    <string name="ccs_error_refused">CCS a refusé la connexion : %1$s</string>
+    <string name="ccs_error_unreachable">%1$s. Vérifiez l\'adresse et la connexion Internet.</string>
+    <string name="ccs_error_io">Connexion acceptée, mais le réglage n\'a pas pu être enregistré : %1$s</string>
+    <string name="ccs_error_other">Erreur inattendue : %1$s</string>
+</resources>
