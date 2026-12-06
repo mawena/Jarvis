@@ -2,6 +2,7 @@
 //! battement de cœur. Hors connexion, rien n'est envoyé ni gardé.
 
 use super::backoff::Backoff;
+use super::relay::{RelayConfig, RelayOpen, RelayStatus, open_relay};
 use super::store::{Pairing, PairingStore, remember};
 use super::{AsyncStream, Connector, Discovery};
 use futures_util::stream::SplitSink;
@@ -38,6 +39,8 @@ const PAIR_TIMEOUT: Duration = Duration::from_secs(10);
 const OUT_CAPACITY: usize = 256;
 /// Message reçu ≤ 8 Mio (voix de Jarvis).
 const MAX_MESSAGE: usize = 8 << 20;
+/// Attente de `welcome` par le relais CCS (il ouvre d'abord le tunnel vers le cerveau).
+const RELAY_WELCOME_WAIT: Duration = Duration::from_secs(12);
 /// Adresse du WebSocket (l'hôte n'est jamais vérifié : le certificat est épinglé).
 const URL: &str = "wss://jarvis-brain/";
 
@@ -50,6 +53,10 @@ pub struct LinkConfig {
     pub discovery: Option<Arc<dyn Discovery>>,
     pub heartbeat: Duration,
     pub dead_after: Duration,
+    /// Relais CCS, essayé quand le cerveau ne répond pas en direct.
+    pub relay: Option<RelayConfig>,
+    /// Route du lien (direct ou CCS), lue par l'interface.
+    pub relay_status: Arc<RelayStatus>,
 }
 
 impl LinkConfig {
@@ -67,6 +74,8 @@ impl LinkConfig {
             discovery,
             heartbeat: DEFAULT_HEARTBEAT,
             dead_after: DEFAULT_DEAD_AFTER,
+            relay: None,
+            relay_status: Arc::default(),
         }
     }
 }
@@ -228,9 +237,26 @@ impl Link for EarLink {
 
 /// Issue d'une tentative de connexion.
 enum Attempt {
-    Connected(Box<Ws>, StatusInfo, SocketAddr),
+    Connected(Box<Ws>, StatusInfo, Route),
     Rejected(RejectReason),
     Unreachable,
+}
+
+/// Chemin vers le cerveau.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Route {
+    Direct(SocketAddr),
+    /// Par le relais CCS.
+    Relay,
+}
+
+impl fmt::Display for Route {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Route::Direct(addr) => write!(f, "{addr}"),
+            Route::Relay => f.write_str("relais CCS"),
+        }
+    }
 }
 
 /// Fin d'une session.
@@ -272,10 +298,12 @@ impl LinkTask {
                 }
             };
             match attempt {
-                Attempt::Connected(ws, status, addr) => {
+                Attempt::Connected(ws, status, route) => {
                     self.backoff.reset();
-                    self.remember(addr).await;
-                    tracing::info!("connecté au cerveau ({addr})");
+                    if let Route::Direct(addr) = route {
+                        self.remember(addr).await;
+                    }
+                    tracing::info!("connecté au cerveau ({route})");
                     match self.session(*ws, status).await {
                         End::Quit(reply) => {
                             if let Some(reply) = reply {
@@ -291,6 +319,7 @@ impl LinkTask {
                     }
                 }
                 Attempt::Rejected(reason) => {
+                    self.config.relay_status.set(false, false);
                     tracing::warn!("cerveau : connexion refusée ({reason:?})");
                     // Inutile d'insister : il faut réappairer (ou mettre à jour).
                     self.backoff.rejected();
@@ -455,8 +484,18 @@ fn ws_config() -> WebSocketConfig {
         .max_frame_size(Some(MAX_MESSAGE))
 }
 
-/// Adresses dans l'ordre : manuelle, dernières connues, puis mDNS.
+/// Adresses dans l'ordre : manuelle, dernières connues, mDNS, puis le relais CCS.
+/// Tient [`LinkConfig::relay_status`] à jour.
 async fn connect(config: &LinkConfig, known: &[SocketAddr]) -> Attempt {
+    let attempt = connect_routes(config, known).await;
+    let via_relay = matches!(attempt, Attempt::Connected(_, _, Route::Relay));
+    if !matches!(attempt, Attempt::Unreachable) || config.relay.is_none() {
+        config.relay_status.set(via_relay, false);
+    }
+    attempt
+}
+
+async fn connect_routes(config: &LinkConfig, known: &[SocketAddr]) -> Attempt {
     let hello = EarMessage::Hello {
         version: PROTOCOL_VERSION,
         ear_id: config.pairing.ear_id.clone(),
@@ -491,7 +530,31 @@ async fn connect(config: &LinkConfig, known: &[SocketAddr]) -> Attempt {
             }
         }
     }
+    if let Some(relay) = &config.relay {
+        return try_relay(config, relay, &hello).await;
+    }
     Attempt::Unreachable
+}
+
+/// Le relais CCS ouvre le tunnel vers le cerveau (TLS épinglé sur l'empreinte) puis
+/// relaie : le `hello` part comme en direct. Le refus du jeton CCS est noté à part.
+async fn try_relay(config: &LinkConfig, relay: &RelayConfig, hello: &str) -> Attempt {
+    match open_relay(relay, &config.pairing.fingerprint, ws_config()).await {
+        RelayOpen::Open(ws) => {
+            config.relay_status.set(false, false);
+            greet(config, ws, Route::Relay, hello, RELAY_WELCOME_WAIT)
+                .await
+                .unwrap_or(Attempt::Unreachable)
+        }
+        RelayOpen::Refused => {
+            config.relay_status.set(false, true);
+            Attempt::Unreachable
+        }
+        RelayOpen::Unreachable => {
+            config.relay_status.set(false, false);
+            Attempt::Unreachable
+        }
+    }
 }
 
 /// Adresse manuelle `hôte[:port]` (port par défaut : 7341).
@@ -528,7 +591,7 @@ async fn try_addr(config: &LinkConfig, addr: SocketAddr, hello: &str) -> Option<
             return None;
         }
     };
-    let mut ws = match timeout(
+    let ws = match timeout(
         STEP_TIMEOUT,
         client_async_with_config(URL, stream, Some(ws_config())),
     )
@@ -541,13 +604,27 @@ async fn try_addr(config: &LinkConfig, addr: SocketAddr, hello: &str) -> Option<
         }
         Err(_) => return None,
     };
+    greet(config, ws, Route::Direct(addr), hello, STEP_TIMEOUT).await
+}
+
+/// Envoie `hello` et attend `welcome` (ou `rejected`). `None` : pas un cerveau valide.
+/// Le relais CCS signale ses échecs par `relay_error` puis ferme (4011 : cerveau
+/// injoignable).
+async fn greet(
+    config: &LinkConfig,
+    mut ws: Ws,
+    route: Route,
+    hello: &str,
+    wait: Duration,
+) -> Option<Attempt> {
+    let addr = route;
     if !matches!(
         timeout(STEP_TIMEOUT, ws.send(Message::text(hello))).await,
         Ok(Ok(()))
     ) {
         return None;
     }
-    let deadline = Instant::now() + STEP_TIMEOUT;
+    let deadline = Instant::now() + wait;
     loop {
         let message = match tokio::time::timeout_at(deadline, ws.next()).await {
             Ok(Some(Ok(message))) => message,
@@ -557,11 +634,18 @@ async fn try_addr(config: &LinkConfig, addr: SocketAddr, hello: &str) -> Option<
             }
         };
         let Message::Text(text) = message else {
-            if matches!(message, Message::Close(_)) {
+            if let Message::Close(frame) = message {
+                if let Some(frame) = frame {
+                    tracing::debug!("{addr} : fermé ({} {})", frame.code, frame.reason);
+                }
                 return None;
             }
             continue;
         };
+        if let Some(why) = relay_error(text.as_str()) {
+            tracing::info!("{addr} : {why}");
+            return None;
+        }
         match serde_json::from_str::<BrainMessage>(text.as_str()) {
             Ok(BrainMessage::Welcome {
                 brain_id, status, ..
@@ -570,7 +654,7 @@ async fn try_addr(config: &LinkConfig, addr: SocketAddr, hello: &str) -> Option<
                     tracing::warn!("{addr} : autre cerveau ({brain_id})");
                     return None;
                 }
-                return Some(Attempt::Connected(Box::new(ws), status, addr));
+                return Some(Attempt::Connected(Box::new(ws), status, route));
             }
             Ok(BrainMessage::Rejected { reason }) => return Some(Attempt::Rejected(reason)),
             Ok(BrainMessage::Unknown) => continue,
@@ -580,6 +664,18 @@ async fn try_addr(config: &LinkConfig, addr: SocketAddr, hello: &str) -> Option<
             }
         }
     }
+}
+
+/// Message `{"type":"relay_error","message":…}` du relais CCS.
+fn relay_error(text: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    (value.get("type")?.as_str()? == "relay_error").then(|| {
+        value
+            .get("message")
+            .and_then(|m| m.as_str())
+            .unwrap_or("relais CCS en échec")
+            .to_string()
+    })
 }
 
 /// Résultat d'un appairage par code. `Debug` masque le jeton.
@@ -710,6 +806,7 @@ mod tests {
     use jarvis_protocol::frame::{Frame, decode_frame};
     use jarvis_protocol::{Fingerprint, Mode, SpeechAudio, encode_pcm};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
     use tokio_tungstenite::accept_async;
 
@@ -1140,6 +1237,126 @@ mod tests {
         let (link, _events) = EarLink::spawn(config);
         wait_state(&link, |s| *s == LinkState::Unreachable).await;
         timeout(WAIT, link.close()).await.unwrap();
+    }
+
+    /// Faux relais CCS : accepte un WebSocket en relevant le chemin et l'en-tête
+    /// `Authorization`.
+    async fn accept_relay(listener: &TcpListener) -> (BrainWs, String, Option<String>) {
+        use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+        let (tcp, _) = timeout(WAIT, listener.accept()).await.unwrap().unwrap();
+        let seen = Arc::new(Mutex::new((String::new(), None)));
+        let record = seen.clone();
+        let ws = tokio_tungstenite::accept_hdr_async(tcp, move |req: &Request, resp: Response| {
+            let auth = req
+                .headers()
+                .get("authorization")
+                .map(|v| v.to_str().unwrap().to_string());
+            assert!(req.headers().get("origin").is_none(), "pas d'Origin");
+            *record.lock().unwrap() = (req.uri().to_string(), auth);
+            Ok(resp)
+        })
+        .await
+        .unwrap();
+        let (path, auth) = seen.lock().unwrap().clone();
+        (ws, path, auth)
+    }
+
+    fn with_relay(config: &mut LinkConfig, addr: SocketAddr) {
+        config.relay = Some(RelayConfig {
+            server: format!("http://{addr}"),
+            token: "jeton-ccs".into(),
+        });
+    }
+
+    #[tokio::test]
+    async fn relais_ccs_quand_le_direct_echoue() {
+        let (relay, relay_addr) = bind().await;
+        let dead = dead_addr().await;
+        let (_dir, mut config) = config(pairing(vec![dead]));
+        with_relay(&mut config, relay_addr);
+        let route = config.relay_status.clone();
+        let store = config.store.clone();
+        let (link, mut events) = EarLink::spawn(config);
+        let (mut ws, path, auth) = accept_relay(&relay).await;
+        let fp = Fingerprint::of_der(b"cert").to_b64();
+        assert_eq!(path, format!("/api/jarvis/oreille?fp={fp}"));
+        assert_eq!(auth.as_deref(), Some("Bearer jeton-ccs"));
+        // Le hello part tel quel par le relais.
+        assert!(matches!(recv(&mut ws).await, EarMessage::Hello { .. }));
+        send(&mut ws, &welcome()).await;
+        assert!(matches!(
+            next_event(&mut events).await,
+            LinkEvent::Connected(_)
+        ));
+        assert!(route.via_relay() && !route.refused());
+        assert!(matches!(*link.state().borrow(), LinkState::Connected(_)));
+        // Le relais n'est pas une adresse du cerveau : rien de retenu.
+        assert_eq!(store.load().unwrap().unwrap().addresses, vec![dead]);
+    }
+
+    #[tokio::test]
+    async fn direct_prefere_au_relais() {
+        let (listener, addr) = bind().await;
+        let (relay, relay_addr) = bind().await;
+        let (_dir, mut config) = config(pairing(vec![addr]));
+        with_relay(&mut config, relay_addr);
+        let route = config.relay_status.clone();
+        let (_link, mut events) = EarLink::spawn(config);
+        let (_ws, _) = welcome_one(&listener).await;
+        assert!(matches!(
+            next_event(&mut events).await,
+            LinkEvent::Connected(_)
+        ));
+        assert!(!route.via_relay());
+        assert!(
+            timeout(Duration::from_millis(300), relay.accept())
+                .await
+                .is_err(),
+            "relais pas contacté"
+        );
+    }
+
+    #[tokio::test]
+    async fn cerveau_injoignable_par_le_relais() {
+        use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+        use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+        let (relay, relay_addr) = bind().await;
+        let (_dir, mut config) = config(pairing(vec![dead_addr().await]));
+        with_relay(&mut config, relay_addr);
+        let route = config.relay_status.clone();
+        let (link, _events) = EarLink::spawn(config);
+        let (mut ws, _, _) = accept_relay(&relay).await;
+        recv(&mut ws).await;
+        ws.send(Message::text(
+            r#"{"type":"relay_error","message":"Jarvis est injoignable"}"#,
+        ))
+        .await
+        .unwrap();
+        let _ = ws
+            .close(Some(CloseFrame {
+                code: CloseCode::Library(4011),
+                reason: "Jarvis est injoignable".into(),
+            }))
+            .await;
+        wait_state(&link, |s| *s == LinkState::Unreachable).await;
+        assert!(!route.via_relay() && !route.refused());
+    }
+
+    #[tokio::test]
+    async fn jeton_ccs_refuse() {
+        let (relay, relay_addr) = bind().await;
+        let (_dir, mut config) = config(pairing(vec![dead_addr().await]));
+        with_relay(&mut config, relay_addr);
+        let route = config.relay_status.clone();
+        let (link, _events) = EarLink::spawn(config);
+        let (mut tcp, _) = timeout(WAIT, relay.accept()).await.unwrap().unwrap();
+        let mut buf = [0; 2048];
+        let _ = tcp.read(&mut buf).await.unwrap();
+        tcp.write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n")
+            .await
+            .unwrap();
+        wait_state(&link, |s| *s == LinkState::Unreachable).await;
+        assert!(route.refused() && !route.via_relay());
     }
 
     #[tokio::test]

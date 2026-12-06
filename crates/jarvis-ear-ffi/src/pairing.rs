@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use jarvis_ear_core::net::PairingStore;
 use jarvis_ear_core::net::pair::{PairNet, RealNet, pair_uri};
+use jarvis_ear_core::net::relay::{CcsLoginError, RelayConfig, RelayStore, ccs_pair};
 
 use crate::EarError;
 
@@ -14,6 +15,75 @@ pub fn pairing_dir(data_dir: &Path) -> PathBuf {
 
 pub fn store_of(data_dir: &Path) -> PairingStore {
     PairingStore::new(pairing_dir(data_dir))
+}
+
+/// Réglage du relais CCS (`ccs/ccs.toml`), à part de l'appairage : désappairer le
+/// cerveau ne déconnecte pas de CCS.
+pub fn relay_store(data_dir: &Path) -> RelayStore {
+    RelayStore::new(data_dir.join("ccs"))
+}
+
+/// Relais CCS enregistré ; illisible compte pour absent (le lien reste direct).
+pub fn relay_config(data_dir: &Path) -> Option<RelayConfig> {
+    match relay_store(data_dir).load() {
+        Ok(relay) => relay,
+        Err(e) => {
+            tracing::warn!("réglage CCS illisible : {e}");
+            None
+        }
+    }
+}
+
+/// Connexion à CCS (identifiant, mot de passe, code TOTP) : obtient un jeton
+/// d'appareil et l'enregistre. Bloquant. Le mot de passe n'est pas gardé.
+pub fn ccs_connect(
+    data_dir: &Path,
+    server: &str,
+    user: &str,
+    password: &str,
+    code: &str,
+    name: &str,
+) -> Result<(), EarError> {
+    let name = name.trim();
+    let name = if name.is_empty() {
+        "Jarvis Android"
+    } else {
+        name
+    };
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| EarError::Internal {
+            message: e.to_string(),
+        })?;
+    let token = runtime
+        .block_on(ccs_pair(server, user, password, code, name))
+        .map_err(|e| ccs_error(&e))?;
+    relay_store(data_dir)
+        .save(&RelayConfig {
+            server: server.trim().to_string(),
+            token,
+        })
+        .map_err(|e| EarError::Io {
+            message: format!("réglage CCS non enregistré : {e}"),
+        })
+}
+
+fn ccs_error(error: &CcsLoginError) -> EarError {
+    tracing::warn!("connexion à CCS échouée : {error}");
+    let message = error.to_string();
+    match error {
+        CcsLoginError::BadServer(_) => EarError::InvalidUri { message },
+        CcsLoginError::Unreachable(_) => EarError::Unreachable { message },
+        _ => EarError::Refused { message },
+    }
+}
+
+/// Oublie le jeton CCS (le lien redevient seulement direct, en Wi-Fi).
+pub fn ccs_disconnect(data_dir: &Path) -> Result<(), EarError> {
+    relay_store(data_dir).clear().map_err(|e| EarError::Io {
+        message: format!("réglage CCS non supprimé : {e}"),
+    })
 }
 
 /// Nom du cerveau appairé ; un appairage illisible compte pour une absence.
@@ -96,6 +166,32 @@ pub fn unpair(data_dir: &Path) -> Result<(), EarError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relais_ccs_enregistre_puis_oublie() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(relay_config(dir.path()), None);
+        let relay = RelayConfig {
+            server: "ccs.example".into(),
+            token: "jeton".into(),
+        };
+        relay_store(dir.path()).save(&relay).unwrap();
+        assert_eq!(relay_config(dir.path()), Some(relay));
+        // Désappairer le cerveau ne déconnecte pas de CCS.
+        unpair(dir.path()).unwrap();
+        assert!(relay_config(dir.path()).is_some());
+        ccs_disconnect(dir.path()).unwrap();
+        ccs_disconnect(dir.path()).unwrap();
+        assert_eq!(relay_config(dir.path()), None);
+    }
+
+    #[test]
+    fn connexion_ccs_adresse_illisible() {
+        let dir = tempfile::tempdir().unwrap();
+        let err = ccs_connect(dir.path(), "ftp://x", "u", "p", "123456", "").unwrap_err();
+        assert!(matches!(err, EarError::InvalidUri { .. }), "{err:?}");
+        assert_eq!(relay_config(dir.path()), None);
+    }
     use jarvis_ear_core::net::discovery::FoundBrain;
     use jarvis_ear_core::net::{PairError, Paired};
     use jarvis_protocol::pairing_uri::PairingUri;

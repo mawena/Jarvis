@@ -26,7 +26,7 @@ use jarvis_ear_core::{MicState, WakeDetector};
 use tokio::sync::{mpsc, watch};
 
 use crate::enroll::{model_path, pcm_to_f32, samples_dir};
-use crate::pairing::{pairing_dir, store_of};
+use crate::pairing::{pairing_dir, relay_config, store_of};
 use crate::view::{Notifier, view_of};
 use crate::{EarError, EarHost, EarSettings, EarView};
 
@@ -412,6 +412,8 @@ impl EarEngine {
             wake_threshold: threshold,
             ..settings
         };
+        // Relais CCS (hors du Wi-Fi du PC), s'il est configuré : essayé après le direct.
+        let relay = relay_config(&data_dir);
         let link: LinkFactory = Box::new(move || {
             let discovery = match MdnsDiscovery::new() {
                 Ok(mdns) => Some(Arc::new(mdns) as Arc<dyn Discovery>),
@@ -423,8 +425,9 @@ impl EarEngine {
             let connector = Arc::new(TlsConnector::new(pinned_client_config(
                 &pairing.fingerprint,
             )));
-            let (link, events) =
-                EarLink::spawn(LinkConfig::new(pairing, store, connector, discovery));
+            let mut config = LinkConfig::new(pairing, store, connector, discovery);
+            config.relay = relay;
+            let (link, events) = EarLink::spawn(config);
             (Arc::new(link) as Arc<dyn Link>, events)
         });
         Ok(Self::build(settings, host, Box::new(wake), link))

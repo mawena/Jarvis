@@ -141,7 +141,7 @@ fn invalid(message: String) -> io::Error {
 }
 
 /// Écrit `name` dans `dir` (créé 0700) par un fichier temporaire 0600 renommé.
-fn write_private(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_private(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     set_mode(dir, 0o700)?;
     let tmp = dir.join(format!(".{name}.tmp"));

@@ -12,6 +12,7 @@ jarvis-protocol.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
 tokio-rustls.workspace = true
+webpki-roots.workspace = true
 rustls.workspace = true
 futures-util.workspace = true
 async-trait.workspace = true

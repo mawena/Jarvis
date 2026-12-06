@@ -150,6 +150,41 @@ pub fn unpair(data_dir: String) -> Result<(), EarError> {
     pairing::unpair(Path::new(&data_dir))
 }
 
+/// Connecte l'oreille à CCS (`server` : `ccs.mawena.cloud` ou `https://…`) avec
+/// l'identifiant, le mot de passe et le code TOTP de CCS : hors du Wi-Fi du PC, le
+/// lien passe alors par le relais CCS. Bloquante ; le mot de passe n'est pas gardé.
+/// Prend effet au prochain démarrage du moteur.
+#[uniffi::export]
+pub fn ccs_connect(
+    data_dir: String,
+    server: String,
+    user: String,
+    password: String,
+    code: String,
+    name: String,
+) -> Result<(), EarError> {
+    pairing::ccs_connect(
+        Path::new(&data_dir),
+        &server,
+        &user,
+        &password,
+        &code,
+        &name,
+    )
+}
+
+/// Oublie le jeton CCS (le lien redevient seulement direct).
+#[uniffi::export]
+pub fn ccs_disconnect(data_dir: String) -> Result<(), EarError> {
+    pairing::ccs_disconnect(Path::new(&data_dir))
+}
+
+/// Serveur CCS configuré, s'il y en a un.
+#[uniffi::export]
+pub fn ccs_server(data_dir: String) -> Option<String> {
+    pairing::relay_config(Path::new(&data_dir)).map(|r| r.server)
+}
+
 /// Vrai si le modèle du mot d'éveil existe.
 #[uniffi::export]
 pub fn has_wakeword(data_dir: String) -> bool {

@@ -7,6 +7,7 @@ pub mod batch;
 pub mod discovery;
 pub mod link;
 pub mod pair;
+pub mod relay;
 pub mod store;
 pub mod tls;
 
