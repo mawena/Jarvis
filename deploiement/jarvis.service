@@ -1,0 +1,22 @@
+[Unit]
+Description=Jarvis (assistant vocal)
+After=network-online.target ccs-bridge@charles-gamligo.service
+
+[Service]
+User=charles-gamligo
+WorkingDirectory=/opt/jarvis
+ExecStart=/usr/bin/python3 -B -m jarvis
+Restart=on-failure
+RestartSec=3
+MemoryMax=200M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/charles-gamligo/.local/share/jarvis
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -6,6 +6,17 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.7.0] - 2026-12-24
+
+Refonte complète : plus besoin d'un PC.
+
+### Ajouté
+- Page web installable : « Hey Jarvis » reconnu sur l'appareil, conversation en direct avec Gemini Live, interruption à la voix.
+- Serveur sur le VPS : jetons éphémères, état et commande des sessions CCS, confirmation à l'écran des arrêts, mémoire, cartes, recherche sur internet.
+
+### Retiré
+- Le cerveau Rust, les oreilles PC, Android et iPhone, la reconnaissance de la voix, les commandes du PC (musique, applications, veille) : tag `archive/jarvis-rust`.
+
 ## [0.6.4] - 2026-11-28
 
 ### Corrigé
