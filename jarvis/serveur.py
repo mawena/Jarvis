@@ -1,12 +1,24 @@
-"""Serveur web, derrière nginx et Portier (il n'écoute que sur 127.0.0.1)."""
+"""Serveur web, derrière nginx et Portier.
+
+Il n'écoute que sur une socket Unix (`/run/jarvis/jarvis.sock`, 660, groupe de nginx) : aucun autre
+compte de la machine ne peut lui parler sans passer par Portier. Le pont CCS du même utilisateur
+s'en sert aussi (`jarvis.live`, applis du téléphone).
+"""
+import asyncio
+import contextlib
 import logging
+import os
 from pathlib import Path
 
 from aiohttp import web
 
-from . import __version__, config, gemini
+from . import __version__, ccs, config, gemini
+from .annonces import Annonces
 from .outils import DECLARATIONS, Memoire, Outils
+from .rappels import Rappels
+from .suivi import Suivi
 
+ANNONCES = web.AppKey("annonces", Annonces)
 WEB = Path(__file__).resolve().parent.parent / "web"
 CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; "
        "connect-src 'self' wss://generativelanguage.googleapis.com; img-src 'self' data:; "
@@ -57,9 +69,29 @@ async def _corps(request):
     return data
 
 
-def application(cfg, outils=None, jeton=gemini.jeton):
+async def diffuser(annonce):
+    """Prévient les applis CCS (événement `jarvis.annonce`), même sans page Jarvis ouverte."""
+    try:
+        await ccs.appeler("jarvis.announce", id=annonce["id"], titre=annonce["titre"],
+                          texte=annonce["texte"])
+    except ccs.CcsErreur as e:
+        logging.warning("annonce non diffusée : %s", e)
+
+
+def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser):
     memoire = Memoire(cfg["memoire"])
-    outils = outils or Outils(memoire)
+    annonces = Annonces(diffuser)
+    rappels = Rappels(cfg["rappels"], annonces, cfg["fuseau"])
+    suivi = Suivi(annonces)
+    outils = outils or Outils(memoire, rappels=rappels, suivi=suivi)
+
+    async def fond(_app):
+        taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(suivi.tourner())]
+        yield
+        for t in taches:
+            t.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await t
 
     async def session(_request):
         try:
@@ -81,6 +113,15 @@ def application(cfg, outils=None, jeton=gemini.jeton):
         return web.json_response(await outils.confirmer(str(d.get("id", "")),
                                                         d.get("accepte") is True))
 
+    async def suite(request):
+        d = await _corps(request)
+        n = d.get("n") if isinstance(d.get("n"), int) else 0
+        return web.json_response(await annonces.apres(str(d.get("serie", "")), n))
+
+    async def prendre(request):
+        d = await _corps(request)
+        return web.json_response({"parle": annonces.prendre(str(d.get("id", "")))})
+
     async def accueil(_request):
         return web.FileResponse(WEB / "index.html")
 
@@ -88,12 +129,40 @@ def application(cfg, outils=None, jeton=gemini.jeton):
     app.router.add_post("/api/session", session)
     app.router.add_post("/api/outil", outil)
     app.router.add_post("/api/confirmer", confirmer)
+    app.router.add_post("/api/annonces", suite)
+    app.router.add_post("/api/prendre", prendre)
     app.router.add_get("/", accueil)
     app.router.add_static("/", WEB)
+    app.cleanup_ctx.append(fond)
+    app[ANNONCES] = annonces
     return app
+
+
+async def ecouter(cfg):
+    runner = web.AppRunner(application(cfg), access_log=None, shutdown_timeout=3)
+    await runner.setup()
+    if cfg["port"]:
+        await web.TCPSite(runner, "127.0.0.1", cfg["port"]).start()
+    else:
+        ancien = os.umask(0o117)               # 660 dès la création
+        try:
+            await web.UnixSite(runner, cfg["socket"]).start()
+        finally:
+            os.umask(ancien)
+    return runner
 
 
 def lancer():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     cfg = config.charger()
-    web.run_app(application(cfg), host="127.0.0.1", port=cfg["port"], access_log=None)
+
+    async def principal():
+        import signal
+        fin = asyncio.Event()
+        for s in (signal.SIGTERM, signal.SIGINT):
+            asyncio.get_running_loop().add_signal_handler(s, fin.set)
+        runner = await ecouter(cfg)
+        await fin.wait()
+        await runner.cleanup()
+
+    asyncio.run(principal())

@@ -6,6 +6,17 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.8.0] - 2026-12-24
+
+### Ajouté
+- Rappels, réveils et minuteurs à la voix, uniques ou répétés, gardés après un redémarrage.
+- Jarvis prévient de lui-même : rappel qui sonne, travail de Claude terminé ou en attente d'une réponse. Un seul appareil parle, le micro reste coupé pendant l'annonce.
+- Lire la dernière réponse d'une session, lui écrire, la suivre (CCS 2.28.0).
+- Appli Android de CCS : « Hey Jarvis » écran éteint, avec ce même serveur.
+
+### Sécurité
+- Le serveur n'écoute plus sur un port local, que tout programme du VPS pouvait appeler sans Portier, mais sur une socket réservée à nginx et à son utilisateur.
+
 ## [0.7.0] - 2026-12-24
 
 Refonte complète : plus besoin d'un PC.

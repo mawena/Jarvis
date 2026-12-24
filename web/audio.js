@@ -6,31 +6,43 @@ export class Audio16 {
     this.fin = 0;
   }
 
+  // Haut-parleur seul. Le contexte est gardé : après un premier geste, une annonce peut parler.
+  async preparer() {
+    if (!this.ctx) {
+      const ctx = new AudioContext();
+      await ctx.audioWorklet.addModule("/capture.js");
+      this.sortie = ctx.createAnalyser();
+      this.sortie.fftSize = 256;
+      this.sortie.connect(ctx.destination);
+      this.ctx = ctx;
+    }
+    await this.ctx.resume();
+  }
+
   async ouvrir() {
     if (this.flux) return;
     const flux = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
-    const ctx = new AudioContext();
-    await ctx.audioWorklet.addModule("/capture.js");
-    await ctx.resume();
-    const noeud = new AudioWorkletNode(ctx, "capture");
-    noeud.port.onmessage = (e) => this.surBloc(new Int16Array(e.data));
-    ctx.createMediaStreamSource(flux).connect(noeud);
-    this.sortie = ctx.createAnalyser();
-    this.sortie.fftSize = 256;
-    this.sortie.connect(ctx.destination);
+    await this.preparer();
+    this.noeud = new AudioWorkletNode(this.ctx, "capture");
+    this.noeud.port.onmessage = (e) => this.surBloc(new Int16Array(e.data));
+    this.source = this.ctx.createMediaStreamSource(flux);
+    this.source.connect(this.noeud);
     this.flux = flux;
-    this.ctx = ctx;
-    this.noeud = noeud;
   }
 
   fermer() {
     this.couper();
-    this.flux?.getTracks().forEach((p) => p.stop());
-    this.ctx?.close();
-    this.flux = this.ctx = this.noeud = this.sortie = null;
+    if (!this.flux) return;
+    this.flux.getTracks().forEach((p) => p.stop());
+    this.source.disconnect();
+    this.noeud.port.onmessage = null;
+    this.ctx.suspend();
+    this.flux = this.source = this.noeud = null;
   }
+
+  get debloque() { return Boolean(this.ctx); }
 
   jouer(base64) {
     if (!this.ctx) return;
