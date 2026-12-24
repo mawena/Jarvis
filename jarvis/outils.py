@@ -12,12 +12,17 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import ccs, courriel, fichier
+from . import ccs, courriel, depots, fichier, media
 from .agenda import MAX as MAX_EVENEMENTS
 from .agenda import Agenda, AgendaErreur
 from .comptes import CompteErreur
 from .courriel import CourrielErreur
+from .erreurs import ActionErreur
+from .passerelle import vue
+from .projets import TRAVAUX, Projets
 from .rappels import RappelErreur
+from .sessions import Sessions
+from .suivi import demande_dite
 
 DELAI_CONFIRMATION = 90
 MAX_QUESTION = 400       # lisible en entier dans une notification : rien ne se cache à la fin
@@ -72,6 +77,43 @@ DECLARATIONS = [
         CIBLE, ("session",)),
     _fn("arreter_sous_agent", "Arrête un sous-agent. L'utilisateur confirme à l'écran.",
         {**CIBLE, "rang": "premier, deuxième, dernier ou un nombre"}, ("session",)),
+    _fn("repondre_session", "Répond à ce que Claude attend dans une session : à sa question (un choix ou "
+        "un texte), ou à une demande d'autorisation (« autoriser » ou « refuser : raison »). Une "
+        "autorisation se confirme à l'écran.",
+        {"session": "facultatif si une seule attend", "reponse": "autoriser, refuser : raison, ou la "
+         "réponse ; plusieurs questions : réponses séparées par |"}, ("reponse",)),
+    _fn("interrompre_session", "Interrompt le travail en cours d'une session, qui reste ouverte.",
+        CIBLE, ("session",)),
+    _fn("lire_sous_agent", "Ce que fait un sous-agent d'une session : ses dernières étapes.",
+        {**CIBLE, "rang": "premier, deuxième, dernier ou un nombre"}, ("session",)),
+    _fn("surveiller_sessions", "Ce que Jarvis annonce de lui-même sur toutes les sessions.",
+        {"mode": "rien, attentes (questions et autorisations) ou tout (et la fin des travaux)"}, ("mode",)),
+    _fn("etat_code", "Dépôts git du serveur : branche, fichiers modifiés, commits à pousser. Sans projet : "
+        "tous ceux qui ont quelque chose en cours.", {"projet": "facultatif : nom du projet"}),
+    _fn("analyser_code", "Mesures d'un projet, tout de suite : langages, taille, tests, TODO, gros fichiers, "
+        "activité, fichiers sensibles.", {"projet": "nom du projet"}, ("projet",)),
+    _fn("etat_github", "Demandes de fusion, vérifications automatiques, tickets et dernière version sur GitHub.",
+        {"projet": "nom du projet"}, ("projet",)),
+    _fn("travail_code", "Confie à Claude un travail courant sur un projet ; la fin est annoncée.",
+        {"projet": "nom du projet", "action": ", ".join(TRAVAUX),
+         "precision": "facultatif, obligatoire pour corriger : ce que l'utilisateur a précisé",
+         "machine": "facultatif"}, ("projet", "action")),
+    _fn("synchroniser_code", "Pousse les commits d'un projet, ou récupère les nouveautés. À confirmer à l'écran.",
+        {"projet": "nom du projet", "action": "pousser ou recuperer"}, ("projet", "action")),
+    _fn("planifier_code", "Fait faire par Claude une revue ou un audit de sécurité, en lecture seule, à une "
+        "heure donnée, une fois ou régulièrement. À confirmer à l'écran.",
+        {"projet": "nom du projet", "action": "revue ou securite", "heure": "HH:MM",
+         "repeter": "facultatif : jour, ou des jours (lundi, jeudi)"}, ("projet", "action", "heure")),
+    _fn("travaux_planifies", "Liste les travaux de Claude planifiés, ou en annule un.",
+        {"annuler": "facultatif : identifiant du travail à annuler"}),
+    _fn("controler_media", "Pilote ce qui joue sur le téléphone ou l'ordinateur : musique, vidéo, radio.",
+        {"commande": "etat, lecture, pause, arreter, suivant, precedent, volume ou avancer",
+         "valeur": "volume : 0 à 100, +10 ou -10 ; avancer : secondes, -30 pour reculer",
+         "appareil": "seulement s'il est nommé", "lecteur": "seulement s'il est nommé : Spotify, YouTube…"},
+        ("commande",)),
+    _fn("jouer", "Lance une radio en direct, ou cherche une musique ou une vidéo.",
+        {"quoi": "nom de la radio, style, titre ou artiste", "genre": "radio, musique ou video"},
+        ("quoi", "genre")),
     _fn("memoriser", "Retient durablement un fait ou une préférence de l'utilisateur.",
         {"texte": "le fait, en une phrase"}, ("texte",)),
     _fn("oublier", "Efface les faits mémorisés qui contiennent ce texte.",
@@ -85,6 +127,9 @@ NOMS = {d["name"] for d in DECLARATIONS}
 SENSIBLES = {
     "lancer_claude": lambda a: f"Lancer Claude sur {a['projet']} ?\n\n{a['consigne']}",
     "ecrire_session": lambda a: f"Envoyer à {a['session']} ?\n\n{a['message']}",
+    "travail_code": lambda a: f"Claude : {a['action']} de {a['projet']} ?\n\n{a.get('precision', '')}",
+    "repondre_session": lambda a: f"Répondre à {a.get('session') or 'la session qui attend'} ?\n\n{a['reponse']}",
+    "interrompre_session": lambda a: f"Interrompre {a['session']} ?",
     "memoriser": lambda a: f"Retenir ?\n\n{a['texte']}",
 }
 
@@ -118,20 +163,28 @@ class Memoire:
 
 def resume_etat(etat):
     """Version courte de `jarvis.state` : moins de jetons, réponse plus rapide."""
-    cles = ("title", "project", "name", "machine_name", "state", "state_label", "waiting",
-            "busy", "subagents")
-    sessions = [{k: s[k] for k in cles if s.get(k) not in (None, "", [])}
-                for s in etat.get("sessions") or []]
+    sessions = []
+    for s in etat.get("sessions") or []:
+        v = s if "etat_dit" in s else vue(s)
+        sessions.append({k: x for k, x in {
+            "nom": v["nom"], "projet": v["projet"], "machine": v["machine_nom"], "etat": v["etat_dit"],
+            "avancement": v["avancement"], "tache": v["tache"], "attend": demande_dite(v["attend"]),
+            "sous_agents": [{"nom": g["nom"], "derniere_etape": g["derniere"]} for g in v["agents"][:8]],
+        }.items() if x not in (None, "", [])})
     return {"resume": etat.get("summary", ""), "sessions": sessions[:20],
             "travaux": (etat.get("jobs") or [])[:8], "erreurs": etat.get("errors") or []}
 
 
-class Outils:
+class Outils(Projets, Sessions, media.Medias):
+    trouver_radio = staticmethod(media.trouver_radio)
+
     def __init__(self, memoire, appeler=ccs.appeler, horloge=time.monotonic, rappels=None,
-                 suivi=None, comptes=None, agenda=None, fuseau="Africa/Lome"):
+                 suivi=None, comptes=None, agenda=None, fuseau="Africa/Lome",
+                 passerelle=None):
         self.memoire, self.appeler, self.horloge = memoire, appeler, horloge
         self.rappels, self.suivi = rappels, suivi
         self.comptes, self.agenda = comptes, agenda or Agenda()
+        self.passerelle, self.depots = passerelle, depots.Cache(appeler)
         self.fuseau = ZoneInfo(fuseau)
         self.attente = {}  # identifiant → (échéance, action à lancer)
         self.mefiant_jusqua = None
@@ -161,7 +214,7 @@ class Outils:
             return await getattr(self, "_" + nom)(args)
         except KeyError as e:
             return {"reponse": {"erreur": f"Il manque « {e.args[0]} »."}}
-        except (ccs.CcsErreur, RappelErreur, CompteErreur, CourrielErreur, AgendaErreur) as e:
+        except (ccs.CcsErreur, ActionErreur, RappelErreur, CompteErreur, CourrielErreur, AgendaErreur) as e:
             return {"reponse": {"erreur": str(e)}}
 
     async def confirmer(self, ident, accepte):
@@ -172,12 +225,16 @@ class Outils:
             return {"message": "Annulé."}
         try:
             r = await attente[1]()
-        except ccs.CcsErreur as e:
+        except (ccs.CcsErreur, ActionErreur) as e:
             return {"message": str(e)}
+        if r.get("confirmation"):
+            return {"message": "Encore une confirmation :", "confirmation": r["confirmation"]}
         return {"message": r.get("message") or "C'est fait."}
 
     async def _apres_accord(self, nom, args):
         r = await getattr(self, "_" + nom)(args)
+        if r.get("confirmation"):         # une autorisation : la demande exacte reste à montrer
+            return r
         return {"message": r["reponse"].get("erreur") or r.get("carte", {}).get("titre")}
 
     def _a_confirmer(self, question, action):
@@ -190,9 +247,13 @@ class Outils:
                 "confirmation": {"id": ident, "question": question}}
 
     async def _etat_du_reseau(self, _a):
+        p = self.passerelle
+        if p is not None and p.lien is not None and p.reseau:      # déjà en mémoire : réponse immédiate
+            await p.relire()
+            return {"reponse": resume_etat({**p.reseau, "summary": "", "sessions": p.sessions})}
         return {"reponse": resume_etat(await self.appeler("jarvis.state"))}
 
-    async def _lancer_claude(self, a):
+    async def _lancer_claude(self, a, titre="Claude travaille sur {}"):
         params = {"project": a["projet"], "message": a["consigne"]}
         if "machine" in a:
             params["machine"] = a["machine"]
@@ -202,7 +263,7 @@ class Outils:
         if self.suivi and r.get("chat_id"):
             self.suivi.suivre(r["chat_id"], projet, r.get("machine"))
         return {"reponse": {"lance": True, "projet": projet, "machine": ou},
-                "carte": {"titre": f"Claude travaille sur {projet}", "texte": a["consigne"],
+                "carte": {"titre": titre.format(projet), "texte": a["consigne"],
                           "lien": "https://ccs.mawena.cloud"}}
 
     @staticmethod

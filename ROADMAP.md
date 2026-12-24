@@ -20,3 +20,10 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 ## Vie quotidienne (0.9.0) (en cours)
 - [x] Courriels et agenda en lecture seule, écran « Comptes », confirmation après lecture (accord de Charles du 24/12/2026)
 - [ ] Relier l'agenda réel et, s'il le veut, Gmail (Charles : adresse secrète et mot de passe d'application)
+
+## Aux commandes de tout (0.10.0) (en cours)
+- [x] Passerelle CCS en direct : panneau des sessions et des sous-agents, réponses, autorisations, interruption
+- [x] Code : état, mesures, GitHub, synchronisation, travaux types, revues planifiées
+- [x] Multimédia : lecteurs des appareils, radios, recherche de musique
+- [x] La page entière dans l'onglet Jarvis de CCS
+- [ ] Essai réel : musique du Pixel pilotée à la voix (Charles : appli CCS 2.29.0, accès aux notifications)

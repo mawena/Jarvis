@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 <script type="module" src="/comptes.js"></script>
+<script type="module" src="/sessions.js"></script>
 </head>
 <body data-etat="arret">
 <header>
@@ -25,15 +26,23 @@
     <button id="orbe" type="button" aria-label="Parler à Jarvis"><canvas id="onde" width="480" height="480" aria-hidden="true"></canvas></button>
     <p id="aide">Touche le cercle pour parler.</p>
     <div id="confirmations"></div>
+    <div id="radio" hidden><span id="radio-titre"></span><button id="radio-pause" type="button">Pause</button><button id="radio-arret" type="button">Arrêter</button></div>
   </section>
   <section class="fil" aria-label="Conversation">
-    <ol id="fil"><li class="vide">Essaie : « qu'est-ce qui tourne en ce moment ? », « lis-moi mes courriels non lus », « qu'ai-je demain ? », « demande à Claude de vérifier les tests de CCS ».</li></ol>
+    <ol id="fil"><li class="vide">Essaie : « qu'est-ce qui tourne en ce moment ? », « lis-moi mes courriels non lus », « qu'ai-je demain ? », « quels projets ont du code à pousser ? », « mets France Inter ».</li></ol>
     <form id="saisie">
       <input id="texte" type="text" autocomplete="off" placeholder="Ou écris à Jarvis" aria-label="Message">
       <button type="submit">Envoyer</button>
     </form>
   </section>
-  <section class="cartes" aria-label="Cartes">
+  <section class="cartes" aria-label="Sessions et cartes">
+    <div id="panneau-sessions">
+      <div class="tete"><h2>Sessions <span id="direct"></span></h2>
+        <label class="mode">Annoncer <select id="mode"><option value="rien">rien</option><option value="attentes">les questions</option><option value="tout">tout</option></select></label></div>
+      <p id="etat-sessions" role="status"></p>
+      <p id="sessions-vide" class="vide">Connexion à CCS…</p>
+      <ul id="sessions"></ul>
+    </div>
     <h2>Cartes</h2>
     <div id="cartes"><p class="vide">Les listes, liens et travaux lancés s'affichent ici.</p></div>
   </section>

@@ -6,6 +6,23 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.10.0] - 2026-12-25
+
+### Ajouté
+- **Passerelle avec CCS, en direct et dans les deux sens** (CCS 2.29.0) : panneau des sessions (état, avancement, sous-agents et leur dernière étape) mis à jour à chaque événement ; lire, écrire, répondre, autoriser, interrompre, arrêter, au doigt ou à la voix.
+- Jarvis annonce les questions et autorisations de toutes les sessions ; réglable : rien, les questions, tout.
+- **Code** : état des dépôts, mesures d'un projet, GitHub, envoi et récupération des commits, travaux types confiés à Claude (revue, sécurité, tests, correction, documentation, commit, version), revue ou audit planifiés.
+- **Multimédia** : piloter ce qui joue sur le téléphone ou l'ordinateur, radios en direct dans la page et l'appli Android, recherche de musique et de vidéo.
+- La page s'affiche en entier dans l'onglet Jarvis de CCS.
+
+### Modifié
+- « Qu'est-ce qui tourne ? » répond depuis l'état déjà en mémoire, sans attendre les machines injoignables.
+- Un travail n'est plus annoncé fini tant que ses sous-agents tournent.
+
+### Sécurité
+- Autoriser une commande, pousser du code et planifier un travail demandent toujours « Confirmer » à l'écran. Un travail planifié est en lecture seule.
+- Le code source n'est jamais envoyé à Google : seulement des chiffres, des noms de fichiers et des titres de commits.
+
 ## [0.9.0] - 2026-12-24
 
 ### Ajouté

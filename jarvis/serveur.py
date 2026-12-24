@@ -18,14 +18,16 @@ from .annonces import Annonces
 from .comptes import CompteErreur, Comptes
 from .courriel import CourrielErreur
 from .outils import DECLARATIONS, Memoire, Outils
+from .passerelle import Passerelle
 from .rappels import Rappels
-from .suivi import Suivi
+from .suivi import MODES, Suivi
 
 ANNONCES = web.AppKey("annonces", Annonces)
+CADRE = web.AppKey("cadre", str)          # seul site autorisé à afficher la page dans un cadre
 WEB = Path(__file__).resolve().parent.parent / "web"
 CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; "
-       "connect-src 'self' wss://generativelanguage.googleapis.com; img-src 'self' data:; "
-       "style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+       "connect-src 'self' wss://generativelanguage.googleapis.com; img-src 'self' data:; media-src https:; "
+       "style-src 'self'; base-uri 'none'; frame-ancestors {cadre}; form-action 'none'")
 
 
 def mise_en_route(cfg, memoire):
@@ -49,13 +51,22 @@ def mise_en_route(cfg, memoire):
     }
 
 
+# bouton → méthode du pont et paramètres permis
+PILOTE = {
+    "lire": ("jarvis.last", ()), "ecrire": ("jarvis.message", ("text",)),
+    "interrompre": ("jarvis.interrupt", ()), "arreter": ("jarvis.stop_session", ()),
+    "repondre": ("jarvis.answer", ("request_id", "decision", "answers")),
+    "agent": ("jarvis.agent", ("tool_id",)), "arreter_agent": ("jarvis.stop_subagent", ("tool_id",)),
+}
+
+
 @web.middleware
 async def protection(request, handler):
     # Un autre site ne peut pas poser cet en-tête sans pré-vérification CORS, que rien n'accorde.
     if request.method == "POST" and request.headers.get("X-Jarvis") != "1":
         raise web.HTTPForbidden(text="Requête refusée.")
     reponse = await handler(request)
-    reponse.headers["Content-Security-Policy"] = CSP
+    reponse.headers["Content-Security-Policy"] = CSP.format(cadre=request.app[CADRE])
     reponse.headers["X-Content-Type-Options"] = "nosniff"
     reponse.headers["Referrer-Policy"] = "no-referrer"
     reponse.headers.setdefault("Cache-Control", "no-cache")
@@ -81,17 +92,18 @@ async def diffuser(annonce):
         logging.warning("annonce non diffusée : %s", e)
 
 
-def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser):
+def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passerelle=None):
     memoire = Memoire(cfg["memoire"])
     annonces = Annonces(diffuser)
     rappels = Rappels(cfg["rappels"], annonces, cfg["fuseau"])
-    suivi = Suivi(annonces)
+    suivi = Suivi(annonces, cfg["suivi"])
+    passerelle = passerelle or Passerelle(suivi)
     comptes = Comptes(cfg["comptes"])
     outils = outils or Outils(memoire, rappels=rappels, suivi=suivi, comptes=comptes,
-                              fuseau=cfg["fuseau"])
+                              fuseau=cfg["fuseau"], passerelle=passerelle)
 
     async def fond(_app):
-        taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(suivi.tourner())]
+        taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(passerelle.tourner())]
         yield
         for t in taches:
             t.cancel()
@@ -127,6 +139,31 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser):
         d = await _corps(request)
         return web.json_response({"parle": annonces.prendre(str(d.get("id", "")))})
 
+    async def sessions(request):
+        v = (await _corps(request)).get("v")
+        return web.json_response(await passerelle.apres(v))
+
+    async def piloter(request):
+        """Boutons du panneau des sessions : un geste de l'utilisateur, jamais un choix du modèle."""
+        d = await _corps(request)
+        methode, permis = PILOTE.get(d.get("action"), (None, ()))
+        try:
+            if d.get("action") == "mode" and d.get("mode") in MODES:
+                suivi.regler(d["mode"])
+                await passerelle.signaler()
+                return web.json_response({})
+            if methode is None or not isinstance(d.get("session"), str):
+                raise ccs.CcsErreur("Action inconnue.")
+            params = {k: d[k] for k in (*permis, "session", "machine") if d.get(k) not in (None, "")}
+            if d["action"] in ("arreter", "arreter_agent"):
+                params["confirme"] = True          # la page a déjà demandé
+            r = await ccs.appeler(methode, **params)
+        except ccs.CcsErreur as e:
+            return web.json_response({"erreur": str(e)}, status=400)
+        passerelle.reveil.set()
+        return web.json_response({"texte": r.get("text", ""), "journal": r.get("log") or [],
+                                  "nom": r.get("name", "")})
+
     async def lister_comptes(_request):
         return web.json_response({"comptes": comptes.vue()})
 
@@ -156,6 +193,8 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser):
     app.router.add_post("/api/confirmer", confirmer)
     app.router.add_post("/api/annonces", suite)
     app.router.add_post("/api/prendre", prendre)
+    app.router.add_post("/api/sessions", sessions)
+    app.router.add_post("/api/piloter", piloter)
     app.router.add_post("/api/comptes", lister_comptes)
     app.router.add_post("/api/comptes/ajouter", ajouter_compte)
     app.router.add_post("/api/comptes/retirer", retirer_compte)
@@ -163,6 +202,7 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser):
     app.router.add_static("/", WEB)
     app.cleanup_ctx.append(fond)
     app[ANNONCES] = annonces
+    app[CADRE] = cfg["cadre"]
     return app
 
 
