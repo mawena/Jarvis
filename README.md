@@ -16,8 +16,13 @@ sessions Claude Code de [CCS](https://ccs.mawena.cloud). Aucune machine puissant
   parlé à Jarvis une fois depuis son ouverture (règle des navigateurs pour le son).
 - « Lis-moi mes courriels non lus », « qu'est-ce que Awa m'a écrit ? », « qu'ai-je demain ? » : lecture
   seule, une fois la boîte ou l'agenda relié (bouton **Comptes**).
-- Arrêter une session ou un sous-agent demande de toucher « Confirmer ».
-- La page web doit rester ouverte, écran allumé. **Sur Android, l'appli CCS** (Plus → Parler à Jarvis)
+- « Qu'est-ce qui attend une réponse ? », « réponds PostgreSQL à Navi », « interromps CCS », « que fait le
+  premier sous-agent ? », « annonce-moi tout ». Le panneau **Sessions** fait la même chose au doigt.
+- « Quels projets ont du code à pousser ? », « mesure le projet Eye », « où en est GitHub pour CCS ? », « fais une
+  revue de Jarvis », « chaque lundi à 7 heures, audit de sécurité de Portier ».
+- « Mets la radio FIP », « mets en pause », « suivant », « baisse le son du téléphone ».
+- Autoriser une commande, pousser du code, planifier un travail, arrêter une session ou un sous-agent demande de toucher « Confirmer ».
+- La page web (ou l'onglet Jarvis de CCS) doit rester ouverte, écran allumé. **Sur Android, l'appli CCS** (Plus → Parler à Jarvis)
   écoute « Hey Jarvis » écran éteint.
 
 ## Comment ça marche
@@ -27,6 +32,9 @@ navigateur ── « Hey Jarvis » reconnu sur l'appareil (openWakeWord)
      ▼
 Gemini Live ── demande un outil ──► navigateur ──► serveur Jarvis (VPS) ──► pont CCS
 ```
+Le pont CCS pousse aussi ses événements au serveur Jarvis (`jarvis.watch`, CCS 2.29.0) : panneau et
+annonces suivent en moins d'une seconde. Les sessions des autres machines sont relues chaque minute.
+
 L'appli Android suit le même chemin, ses outils passant par le pont CCS (`jarvis.live`).
 La voix ne passe pas par le VPS : c'est le chemin le plus court. La clé Gemini reste sur le VPS.
 
@@ -37,6 +45,9 @@ La voix ne passe pas par le VPS : c'est le chemin le plus court. La clé Gemini 
 - Les courriels et rendez-vous lus par Jarvis vont donc aussi à Google, seulement quand il les lit.
 - Un courriel est écrit par n'importe qui : pendant les deux heures qui suivent une lecture, lancer
   Claude, écrire à une session ou mémoriser demande de toucher « Confirmer ».
+- Le code source n'est jamais donné à Gemini : mesures, noms de fichiers et titres de commits seulement.
+  Les demandes de Claude (commande à autoriser, question) le sont, pour être dites.
+- Piloter le téléphone demande l'appli CCS ouverte et son accès aux notifications (Plus → Son).
 - Quotas gratuits de Google variables selon le modèle ; le second modèle sert de secours.
 - Jarvis ne vérifie pas la voix : la protection est la connexion Portier (ou celle de l'appli CCS).
 - Le serveur n'écoute que sur une socket réservée à nginx et à son utilisateur ; aucun port ouvert.
@@ -65,12 +76,13 @@ puis révoquer le mot de passe d'application ou réinitialiser l'adresse secrèt
 | `voix` | `Charon` | voix Gemini |
 | `modeles` | `gemini-4-live`, `gemini-live-1` | essayés dans l'ordre |
 | `silence_s` | `25` | la conversation se ferme après ce silence |
+| `cadre` | `https://ccs.mawena.cloud` | seul site qui peut afficher la page dans un cadre |
 | `nom`, `langue`, `fuseau`, `socket`, `cle`, `memoire`, `rappels` | | voir `jarvis/config.py` |
 
-Données : `~/.local/share/jarvis/` (`memoire.json`, `rappels.json`, `comptes.json`).
+Données : `~/.local/share/jarvis/` (`memoire.json`, `rappels.json`, `comptes.json`, `suivi.json`).
 
 ## Structure
-- `jarvis/` : serveur (jetons, outils, mémoire, rappels, courriels, agenda, suivi des travaux, annonces) ; `web/` : interface ; `deploiement/` ; `tests/`
+- `jarvis/` : serveur (jetons, outils, mémoire, rappels, courriels, agenda, code, médias, passerelle CCS, suivi des travaux, annonces) ; `web/` : interface ; `deploiement/` ; `tests/`
 - Tests : `python3 -m unittest tests.test_jarvis`
 - L'ancien Jarvis (Rust, cerveau sur PC) : tag `archive/jarvis-rust`.
 

@@ -1,6 +1,7 @@
 import { Audio16 } from "./audio.js";
 import { Eveil } from "./eveil.js";
 import { api } from "./api.js";
+import { baisser, jouer, obeir } from "./media.js";
 import { base64, ouvrir } from "./live.js";
 
 const $ = (id) => document.getElementById(id);
@@ -50,6 +51,7 @@ function aLHeure(setup) {
 
 function afficherEtat(nom, detail) {
   etat = nom;
+  baisser(enCours);
   document.body.dataset.etat = nom;
   $("etat").textContent = detail || TEXTES[nom][0];
   $("aide").textContent = TEXTES[nom][1];
@@ -170,9 +172,10 @@ async function agir({ id, name, args }) {
   let resultat;
   try {
     if (annonce) throw new Error("Aucune action pendant une annonce.");
-    resultat = await api("/api/outil", { nom: name, args: args || {} });
+    resultat = obeir(name, args) || await api("/api/outil", { nom: name, args: args || {} });
   } catch (e) { resultat = { reponse: { erreur: e.message } }; }
   if (resultat.carte) carte(resultat.carte);
+  if (resultat.media) jouer(resultat.media);
   if (name === "memoriser" || name === "oublier") avance = null;
   if (resultat.confirmation) demander(resultat.confirmation);
   if (g !== generation) return;
@@ -199,7 +202,11 @@ function demander({ id, question }) {
   const bloc = element("article", { className: "carte question", role: "alertdialog" }, element("p", { textContent: question }));
   const repondre = async (accepte) => {
     bloc.remove();
-    try { note((await api("/api/confirmer", { id, accepte })).message); }
+    try {
+      const r = await api("/api/confirmer", { id, accepte });
+      note(r.message);
+      if (r.confirmation) demander(r.confirmation);
+    }
     catch (e) { note(e.message); }
   };
   bloc.append(element("div", { className: "choix" },
@@ -283,6 +290,12 @@ async function suivreAnnonces() {
   }
 }
 suivreAnnonces();
+
+// dans l'onglet Jarvis de CCS : prévenir le cadre que la page est bien là (sinon il propose un lien)
+if (parent !== window) {
+  document.documentElement.classList.add("integre");
+  parent.postMessage({ jarvis: "pret" }, "*");
+}
 
 const toile = $("onde").getContext("2d");
 let lisse = 0, couleur = "";
