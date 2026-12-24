@@ -14,6 +14,8 @@ sessions Claude Code de [CCS](https://ccs.mawena.cloud). Aucune machine puissant
 - « Rappelle-moi de … dans dix minutes », « réveille-moi demain à 7 heures », « tous les jours à … ».
 - Une annonce est affichée partout, dite par un seul appareil. Sur une page web, il faut avoir
   parlé à Jarvis une fois depuis son ouverture (règle des navigateurs pour le son).
+- « Lis-moi mes courriels non lus », « qu'est-ce que Awa m'a écrit ? », « qu'ai-je demain ? » : lecture
+  seule, une fois la boîte ou l'agenda relié (bouton **Comptes**).
 - Arrêter une session ou un sous-agent demande de toucher « Confirmer ».
 - La page web doit rester ouverte, écran allumé. **Sur Android, l'appli CCS** (Plus → Parler à Jarvis)
   écoute « Hey Jarvis » écran éteint.
@@ -32,6 +34,9 @@ La voix ne passe pas par le VPS : c'est le chemin le plus court. La clé Gemini 
 - Avant « Hey Jarvis », rien ne quitte l'appareil. Ensuite la voix, les réponses, la mémoire et le
   résultat des outils (noms de sessions et de projets) vont à Google. **Avec une clé gratuite,
   Google peut s'en servir pour améliorer ses produits** ; une clé payante l'évite.
+- Les courriels et rendez-vous lus par Jarvis vont donc aussi à Google, seulement quand il les lit.
+- Un courriel est écrit par n'importe qui : pendant les deux heures qui suivent une lecture, lancer
+  Claude, écrire à une session ou mémoriser demande de toucher « Confirmer ».
 - Quotas gratuits de Google variables selon le modèle ; le second modèle sert de secours.
 - Jarvis ne vérifie pas la voix : la protection est la connexion Portier (ou celle de l'appli CCS).
 - Le serveur n'écoute que sur une socket réservée à nginx et à son utilisateur ; aucun port ouvert.
@@ -41,8 +46,18 @@ La voix ne passe pas par le VPS : c'est le chemin le plus court. La clé Gemini 
 dns ajouter jarvis CNAME mawena.cloud.
 ccs root -- bash deploiement/installer.sh
 ```
-Il faut CCS (`ccs-serveur`), Python 3.11+ avec `aiohttp`, et une clé Gemini dans
+Il faut CCS (`ccs-serveur`), Python 3.11+ avec `aiohttp` et `recurring_ical_events` (posé par l'installeur), et une clé Gemini dans
 `~/.config/gemini/cle` (600).
+
+## Comptes
+| Compte | Ce qu'il faut |
+|---|---|
+| Gmail, iCloud, Yahoo, mawena.cloud | l'adresse et un **mot de passe d'application** (jamais le mot de passe du compte) |
+| Google Agenda | Paramètres → ton agenda → « Adresse secrète au format iCal » (sur ordinateur) |
+| iCloud, Outlook | l'adresse iCal d'un agenda partagé ou publié |
+
+Les secrets sont dans `~/.local/share/jarvis/comptes.json` (600). Pour couper l'accès : « Retirer »,
+puis révoquer le mot de passe d'application ou réinitialiser l'adresse secrète chez le fournisseur.
 
 ## Configuration (facultative) : `~/.config/jarvis/jarvis.toml`
 | Clé | Défaut | Rôle |
@@ -52,10 +67,10 @@ Il faut CCS (`ccs-serveur`), Python 3.11+ avec `aiohttp`, et une clé Gemini dan
 | `silence_s` | `25` | la conversation se ferme après ce silence |
 | `nom`, `langue`, `fuseau`, `socket`, `cle`, `memoire`, `rappels` | | voir `jarvis/config.py` |
 
-Données : `~/.local/share/jarvis/` (`memoire.json`, `rappels.json`).
+Données : `~/.local/share/jarvis/` (`memoire.json`, `rappels.json`, `comptes.json`).
 
 ## Structure
-- `jarvis/` : serveur (jetons, outils, mémoire, rappels, suivi des travaux, annonces) ; `web/` : interface ; `deploiement/` ; `tests/`
+- `jarvis/` : serveur (jetons, outils, mémoire, rappels, courriels, agenda, suivi des travaux, annonces) ; `web/` : interface ; `deploiement/` ; `tests/`
 - Tests : `python3 -m unittest tests.test_jarvis`
 - L'ancien Jarvis (Rust, cerveau sur PC) : tag `archive/jarvis-rust`.
 

@@ -6,6 +6,17 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.9.0] - 2026-12-24
+
+### Ajouté
+- Courriels à la voix, en lecture seule : derniers messages, non lus, recherche, texte d'un message (Gmail, iCloud, Yahoo, mawena.cloud). Rien n'est marqué comme lu.
+- Agenda à la voix, en lecture seule : Google Agenda, iCloud ou Outlook par leur adresse iCal, répétitions comprises.
+- Écran « Comptes » : relier ou retirer une boîte ou un agenda ; chaque compte est essayé avant d'être gardé, son secret n'est jamais réaffiché.
+
+### Sécurité
+- Un courriel piégé ne peut pas faire agir Jarvis : après une lecture de courriel ou d'agenda, lancer Claude, écrire à une session et mémoriser demandent « Confirmer » à l'écran, et les cartes n'ont plus de lien.
+- Les adresses contenues dans un courriel sont réduites au nom du site avant d'être envoyées à Google.
+
 ## [0.8.0] - 2026-12-24
 
 ### Ajouté
