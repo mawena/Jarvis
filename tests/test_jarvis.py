@@ -3,6 +3,7 @@ import datetime as dt
 import email
 import email.message
 import email.policy
+import subprocess
 import tempfile
 import time
 import unittest
@@ -12,12 +13,16 @@ from zoneinfo import ZoneInfo
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from jarvis import ccs, config, courriel, gemini, serveur
+from jarvis import ccs, config, courriel, gemini, media, serveur
 from jarvis.agenda import Agenda, evenements
 from jarvis.annonces import Annonces
 from jarvis.comptes import CompteErreur, Comptes
+from jarvis.erreurs import ActionErreur
 from jarvis.outils import Memoire, Outils
+from jarvis.passerelle import Passerelle
+from jarvis.projets import creneau
 from jarvis.rappels import RappelErreur, Rappels
+from jarvis.sessions import reponses
 from jarvis.suivi import Suivi
 
 
@@ -88,7 +93,8 @@ class ServeurTest(unittest.IsolatedAsyncioTestCase):
         self.dossier = tempfile.TemporaryDirectory()
         cfg = {**config.DEFAUTS, "memoire": str(Path(self.dossier.name) / "m.json"),
                "rappels": str(Path(self.dossier.name) / "r.json"),
-               "comptes": str(Path(self.dossier.name) / "c.json")}
+               "comptes": str(Path(self.dossier.name) / "c.json"),
+               "suivi": str(Path(self.dossier.name) / "s.json")}
         self.echec = False
 
         async def jeton(_cle):
@@ -96,7 +102,10 @@ class ServeurTest(unittest.IsolatedAsyncioTestCase):
                 raise gemini.GeminiErreur("Gemini injoignable.")
             return "auth_tokens/essai"
 
-        self.app = serveur.application(cfg, jeton=jeton, diffuser=None)
+        async def ouvrir(*_a):
+            raise ccs.CcsErreur("pont éteint")
+        self.passerelle = Passerelle(ouvrir=ouvrir)
+        self.app = serveur.application(cfg, jeton=jeton, diffuser=None, passerelle=self.passerelle)
         self.client = TestClient(TestServer(self.app))
         await self.client.start_server()
 
@@ -151,7 +160,8 @@ class ServeurTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_socket_reservee(self):
         cfg = {**config.DEFAUTS, "memoire": self.dossier.name + "/m", "rappels": self.dossier.name + "/r",
-               "socket": self.dossier.name + "/j.sock", "comptes": self.dossier.name + "/c"}
+               "socket": self.dossier.name + "/j.sock", "comptes": self.dossier.name + "/c",
+               "suivi": self.dossier.name + "/s"}
         runner = await serveur.ecouter(cfg)
         self.assertEqual(Path(cfg["socket"]).stat().st_mode & 0o777, 0o660)
         await runner.cleanup()
@@ -207,31 +217,216 @@ class RappelsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([a["texte"] for a in self.annonces.liste], ["vite"])
 
 
+def session(etat, ident="cab-1", agents=(), attend=(), nom="GliGli"):
+    return {"id": ident, "nom": nom, "projet": nom, "machine": "", "etat": etat, "agents": list(agents),
+            "attend": list(attend)}
+
+
 class SuiviTest(unittest.IsolatedAsyncioTestCase):
-    async def test_question_puis_fin(self):
-        etat, t = {"v": "idle"}, {"v": 0}
+    def setUp(self):
+        self.t, self.annonces = 0, Annonces()
 
-        async def pont(methode, **_p):
-            if methode == "jarvis.last":
-                return {"text": "C'est fait."}
-            return {"sessions": [{"chat_id": "c1", "state": etat["v"]}] if etat["v"] else []}
-        annonces = Annonces()
-        suivi = Suivi(annonces, pont, lambda: t["v"])
+        async def pont(_methode, **_p):
+            return {"text": "C'est fait."}
+        self.suivi = Suivi(self.annonces, appeler=pont, horloge=lambda: self.t)
 
-        async def voir(v):
-            etat["v"] = v
-            await suivi.verifier()
-            return [a["titre"] for a in annonces.liste]
-        suivi.suivre("c1", "GliGli")
-        self.assertEqual(await voir("idle"), [])       # pas encore partie
-        await voir("working")
-        await voir(None)                               # machine injoignable un instant
-        self.assertEqual(await voir("waiting"), ["Claude attend une réponse sur GliGli"])
-        self.assertEqual(len(await voir("waiting")), 1)
-        await voir("working")
-        self.assertEqual((await voir("idle"))[-1], "Claude a terminé sur GliGli")
-        self.assertEqual(annonces.liste[-1]["texte"], "C'est fait.")
-        self.assertEqual(suivi.travaux, {})
+    async def voir(self, *sessions):
+        await self.suivi.examiner(sessions)
+        titres = [a["titre"] for a in self.annonces.liste]
+        self.annonces.liste.clear()
+        return titres
+
+    async def test_travail_confie(self):
+        self.suivi.suivre("cab-1", "GliGli")
+        self.assertEqual(await self.voir(session("idle")), [])      # pas encore partie
+        await self.voir(session("working"))
+        self.assertEqual(await self.voir(), [])                     # machine injoignable un instant
+        self.assertEqual(await self.voir(session("idle", agents=[{}])), [])    # sous-agents en cours
+        self.assertEqual(await self.voir(session("idle")), ["Claude a terminé sur GliGli"])
+        self.assertEqual(self.suivi.travaux, {})
+        self.suivi.suivre("cab-1", "GliGli")
+        self.t = 100
+        self.assertEqual(await self.voir(), ["Session fermée : GliGli"])
+
+    async def test_modes_pour_les_autres_sessions(self):
+        self.assertEqual(await self.voir(session("waiting")), [])   # déjà là au démarrage
+        await self.voir(session("working"))
+        d = {"questions": [{"question": "Laquelle ?", "options": ["A", "B"]}]}
+        await self.suivi.examiner([session("waiting", attend=[d])])
+        self.assertEqual(self.annonces.liste[-1]["texte"], "Laquelle ? Choix : A, B.")
+        self.annonces.liste.clear()
+        self.assertEqual(await self.voir(session("waiting", attend=[d])), [])
+        await self.voir(session("working"))
+        self.t = 100
+        self.assertEqual(await self.voir(session("idle")), [])
+        self.suivi.regler("tout")
+        await self.voir(session("working"))
+        self.t = 200
+        self.assertEqual(await self.voir(session("idle")), ["Claude a terminé sur GliGli"])
+        self.suivi.regler("rien")
+        self.assertEqual(await self.voir(session("waiting")), [])
+
+
+BRUTE = {"kind": "chat", "chat_id": "cab-1", "name": "GliGli", "project": "GliGli", "state": "waiting",
+         "state_label": "attend une réponse", "local_machine": True, "subagents": [],
+         "pending": [{"request_id": "r1", "tool": "Bash", "label": "Bash", "detail": "make", "truncated": False}]}
+
+
+class FauxLien:
+    def __init__(self, brutes, ancien=False):
+        self.brutes, self.ancien, self.appels, self.ferme = brutes, ancien, [], False
+
+    async def appeler(self, methode, **params):
+        self.appels.append((methode, params))
+        if methode == "jarvis.watch" and self.ancien:
+            raise ccs.CcsErreur("Méthode inconnue : jarvis.watch")
+        return {"sessions": self.brutes, "machines": [], "jobs": []}
+
+    async def fermer(self):
+        self.ferme = True
+
+
+class PasserelleTest(unittest.IsolatedAsyncioTestCase):
+    async def ouvrir(self, evenement, fin):
+        self.evenement, self.fin = evenement, fin
+        return self.lien
+
+    async def demarrer(self, **k):
+        self.lien = FauxLien([dict(BRUTE)], **k)
+        self.passerelle = Passerelle(ouvrir=self.ouvrir)
+        tache = asyncio.create_task(self.passerelle.tourner())
+
+        async def finir():
+            tache.cancel()
+            await asyncio.gather(tache, return_exceptions=True)
+        self.addAsyncCleanup(finir)
+        return await self.passerelle.apres(0, 2)
+
+    async def test_evenement_donne_l_etat_aussitot(self):
+        e = await self.demarrer()
+        self.assertEqual((e["direct"], e["sessions"][0]["attend"][0]["detail"]), (True, "make"))
+        self.lien.brutes = [dict(BRUTE, state="working", pending=[])]
+        debut = time.monotonic()
+        attente = asyncio.create_task(self.passerelle.apres(e["v"], 5))
+        await asyncio.sleep(0.05)
+        self.evenement("jarvis.event", {})
+        self.assertEqual((await attente)["sessions"][0]["etat"], "working")
+        self.assertLess(time.monotonic() - debut, 2)
+
+    async def test_pont_ancien_puis_coupe(self):
+        e = await self.demarrer(ancien=True)
+        self.assertFalse(e["direct"])
+        self.fin()
+        e = await self.passerelle.apres(e["v"], 3)
+        self.assertIn("redémarre", e["panne"])
+        self.assertTrue(self.lien.ferme)
+
+
+class PiloteTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dossier.cleanup)
+        self.appels, self.lecteurs = [], []
+
+        async def pont(methode, **params):
+            self.appels.append((methode, params))
+            if methode == "audio.players":
+                return {"devices": self.lecteurs}
+            if methode == "jarvis.projects":
+                return {"projects": [{"name": "Essai", "cwd": self.dossier.name}]}
+            return {"name": "GliGli", "chat_id": "cab-9", "project": "Essai"}
+        self.passerelle = Passerelle()
+        self.passerelle.lien = FauxLien([dict(BRUTE)])
+        self.temps = 0
+        self.outils = Outils(Memoire(self.dossier.name + "/m.json"), pont, lambda: self.temps,
+                             suivi=Suivi(Annonces(), appeler=pont), passerelle=self.passerelle)
+
+    async def outil(self, nom, **a):
+        return await self.outils.executer(nom, a)
+
+    def envoyes(self, methode):
+        return [p for m, p in self.appels if m == methode]
+
+    async def test_autoriser_demande_toujours_le_bouton(self):
+        r = await self.outil("repondre_session", reponse="autoriser")
+        self.assertEqual(self.envoyes("jarvis.answer"), [])
+        self.assertIn("make", r["confirmation"]["question"])
+        await self.outils.confirmer(r["confirmation"]["id"], True)
+        self.assertEqual(self.envoyes("jarvis.answer"),
+                         [{"session": "cab-1", "request_id": "r1", "decision": "allow"}])
+        await self.outil("repondre_session", reponse="refuser : pas maintenant")
+        self.assertEqual(self.envoyes("jarvis.answer")[-1]["message"], "pas maintenant")
+        self.assertIn("erreur", (await self.outil("repondre_session", reponse="oui"))["reponse"])
+
+    async def test_autorisation_apres_un_courriel_montre_la_commande(self):
+        self.outils._se_mefier()
+        r = await self.outil("repondre_session", reponse="autoriser")
+        suite = await self.outils.confirmer(r["confirmation"]["id"], True)
+        self.assertIn("make", suite["confirmation"]["question"])
+        self.assertEqual(self.envoyes("jarvis.answer"), [])
+
+    async def test_repondre_a_une_question(self):
+        q = [{"question": "Base ?", "options": ["SQLite", "PostgreSQL"]}, {"question": "Nom ?", "options": []}]
+        self.assertEqual(reponses(q, "postgres | atlas"), {"Base ?": "PostgreSQL", "Nom ?": "atlas"})
+        with self.assertRaises(ActionErreur):
+            reponses(q, "postgres")
+
+    async def test_medias(self):
+        self.assertIn("Aucun lecteur", (await self.outil("controler_media", commande="pause"))["reponse"]["erreur"])
+        self.lecteurs = [{"device": "pixel", "label": "Pixel", "players": [
+            {"id": "sp", "name": "Spotify", "status": "Playing"}, {"id": "yt", "name": "YouTube", "status": "Paused"}]}]
+        with mock.patch("asyncio.sleep"):
+            await self.outil("controler_media", commande="volume", valeur="+10 %", appareil="mon téléphone")
+            await self.outil("controler_media", commande="lecture", lecteur="you tube")
+            self.assertIn("erreur", (await self.outil("controler_media", commande="volume", valeur="300"))["reponse"])
+        self.assertEqual(self.envoyes("audio.control"), [
+            {"device": "pixel", "player": "sp", "command": "volume", "value": "+10"},
+            {"device": "pixel", "player": "yt", "command": "play"}])
+        self.assertEqual((media.valeur("seek", "-15"), media.valeur("volume", "40")), ("-15", 40))
+        r = await self.outil("jouer", quoi="Angélique Kidjo", genre="musique")
+        self.assertEqual(r["carte"]["lien"], "https://music.youtube.com/search?q=Ang%C3%A9lique%20Kidjo")
+
+    async def test_code(self):
+        def git(*a):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=self.dossier.name,
+                           check=True, capture_output=True)
+        git("init", "-qb", "main")
+        Path(self.dossier.name, "app.py").write_text("# TODO\n" * 900)
+        Path(self.dossier.name, ".env").write_text("SECRET=1")
+        git("add", "-A")
+        git("commit", "-qm", "Début")
+        Path(self.dossier.name, "app.py").write_text("x = 'code-secret'\n")
+        Path(self.dossier.name, "un nouveau.py").write_text("")
+        r = (await self.outil("etat_code", projet="essai"))["reponse"]
+        self.assertEqual((r["branche"], r["modifies"], r["nouveaux"], r["fichiers"]),
+                         ("main", 1, 1, ["app.py", "un nouveau.py"]))
+        self.assertEqual(r["derniers_commits"][0]["titre"], "Début")
+        self.assertEqual((await self.outil("etat_code"))["reponse"]["a_regarder"][0]["projet"], "Essai")
+        r = await self.outil("analyser_code", projet="Essai")
+        self.assertEqual(r["reponse"]["fichiers_sensibles_suivis"], [".env"])
+        self.assertNotIn("code-secret", str(r))
+        self.assertEqual((await self.outil("synchroniser_code", projet="Essai", action="pousser"))["reponse"],
+                         {"message": "Rien à pousser."})
+        self.assertIn("erreur", (await self.outil("planifier_code", projet="Essai", action="release",
+                                                  heure="7h"))["reponse"])
+        r = await self.outil("planifier_code", projet="Essai", action="revue", heure="7h30", repeter="lundi")
+        self.assertEqual(self.envoyes("tasks.add"), [])
+        await self.outils.confirmer(r["confirmation"]["id"], True)
+        self.assertEqual(self.envoyes("tasks.add")[0]["rights"], "lecture")
+        await self.outil("travail_code", projet="Essai", action="revue")
+        self.assertIn("Ne modifie aucun fichier", self.envoyes("jarvis.start_session")[0]["message"])
+        self.assertIn("corriger", (await self.outil("travail_code", projet="Essai", action="corriger"))["reponse"]["erreur"])
+
+    def test_creneau_a_l_heure_du_serveur(self):
+        lome, berlin = ZoneInfo("Africa/Lome"), ZoneInfo("Europe/Berlin")
+        t = dt.datetime(2026, 12, 25, tzinfo=dt.timezone.utc)
+        self.assertEqual(creneau("7:30", "lundi, jeudi", lome, berlin, t), ("08:30", [0, 3]))
+        self.assertEqual(creneau("23h", "dimanche", lome, berlin, t), ("00:00", [0]))
+        self.assertEqual(creneau("6h", "tous les jours".split()[-1], lome, berlin, t), ("07:00", "daily"))
+        self.assertEqual(creneau("6h", None, lome, berlin, t), ("07:00", None))
+        for mauvais in (("25h", None), ("8h", "souvent"), ("", None)):
+            with self.assertRaises(ActionErreur):
+                creneau(*mauvais, lome, berlin, t)
 
 
 ICAL = b"""BEGIN:VCALENDAR
