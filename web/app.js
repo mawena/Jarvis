@@ -14,7 +14,7 @@ const TEXTES = {
 };
 
 const audio = new Audio16(surBloc);
-const eveil = new Eveil(() => { audio.bip(); demarrer(); });
+const eveil = new Eveil(() => { if (annonce) terminer(); audio.bip(); demarrer(); });
 let lien = null;          // connexion Live prête
 let generation = 0;       // change à chaque fin : les réponses d'une conversation close sont ignorées
 let enCours = false;      // conversation demandée (connexion comprise)
@@ -22,6 +22,8 @@ let attente = [];         // voix captée pendant la connexion : rien n'est perd
 let activite = 0, silence = 25000, actions = 0, niveau = 0, etat = "arret";
 let poignee = null, poigneeA = 0;
 let bulles = {};
+let annonce = null;       // Jarvis parle de lui-même : le micro ne part pas, aucun outil n'agit
+const aDire = [];
 let avance = null;        // jeton préparé pendant la veille : la connexion part aussitôt
 const AGE_MAX = 9 * 60e3; // le serveur accorde 10 minutes pour l'ouvrir
 
@@ -61,7 +63,7 @@ function surBloc(pcm) {
   let s = 0;
   for (const v of pcm) s += v * v;
   niveau = Math.min(1, Math.sqrt(s / pcm.length) / 6000);
-  if (!enCours) { if ($("eveil").checked) eveil.ajouter(pcm); return; }
+  if (!enCours || annonce) { if ($("eveil").checked) eveil.ajouter(pcm); return; }
   const message = { realtimeInput: { audio: { data: base64(pcm), mimeType: "audio/pcm;rate=16000" } } };
   if (lien) lien.envoyer(message);
   else if (attente.length < 100) attente.push(message);
@@ -79,15 +81,17 @@ async function api(chemin, corps = {}) {
   return d;
 }
 
-async function demarrer() {
+async function demarrer(aAnnoncer = null) {
   if (enCours) return;
   enCours = true;
+  annonce = aAnnoncer;
   const g = ++generation;
   attente = [];
   bulles = {};
   afficherEtat("connexion");
   try {
-    await audio.ouvrir();
+    // une annonce n'a besoin que du haut-parleur
+    if (annonce) await audio.preparer(); else await audio.ouvrir();
     let erreur;
     const reprise = poignee && Date.now() - poigneeA < 3600e3 ? poignee : null;
     for (const essai of reprise ? [reprise, null] : [null]) {
@@ -104,7 +108,8 @@ async function demarrer() {
           attente.forEach(l.envoyer);
           attente = [];
           activite = Date.now();
-          afficherEtat("ecoute");
+          afficherEtat(annonce ? "parle" : "ecoute");
+          if (annonce) l.envoyer({ realtimeInput: { text: `[ANNONCE] ${annonce.titre}. ${annonce.texte}` } });
           return;
         } catch (e) { erreur = e; }
       }
@@ -123,6 +128,7 @@ function terminer() {
   lien?.fermer();
   lien = null;
   enCours = false;
+  annonce = null;
   attente = [];
   actions = 0;
   audio.couper();
@@ -162,6 +168,7 @@ function surMessage(m) {
     for (const p of c.modelTurn?.parts || []) if (p.inlineData) { audio.jouer(p.inlineData.data); activite = Date.now(); }
     if (c.interrupted) audio.couper();
     if (c.turnComplete || c.interrupted) bulles = {};
+    if (c.turnComplete && annonce) annonce.dite = true;
   }
   if (m.toolCall) for (const appel of m.toolCall.functionCalls || []) agir(appel);
   if (m.sessionResumptionUpdate?.resumable) { poignee = m.sessionResumptionUpdate.newHandle; poigneeA = Date.now(); }
@@ -172,8 +179,10 @@ async function agir({ id, name, args }) {
   const g = generation;
   actions += 1;
   let resultat;
-  try { resultat = await api("/api/outil", { nom: name, args: args || {} }); }
-  catch (e) { resultat = { reponse: { erreur: e.message } }; }
+  try {
+    if (annonce) throw new Error("Aucune action pendant une annonce.");
+    resultat = await api("/api/outil", { nom: name, args: args || {} });
+  } catch (e) { resultat = { reponse: { erreur: e.message } }; }
   if (resultat.carte) carte(resultat.carte);
   if (name === "memoriser" || name === "oublier") avance = null;
   if (resultat.confirmation) demander(resultat.confirmation);
@@ -233,12 +242,17 @@ $("eveil").addEventListener("change", async () => {
     afficherEtat("erreur", e.name === "NotAllowedError" ? "Micro refusé : autorise-le dans le navigateur." : `Écoute impossible : ${e.message}`);
   }
 });
-$("orbe").addEventListener("click", () => (enCours ? terminer() : demarrer()));
+$("orbe").addEventListener("click", () => {
+  if (annonce) { terminer(); demarrer(); }                     // répondre à ce qu'il vient de dire
+  else if (enCours) terminer();
+  else demarrer();
+});
 $("saisie").addEventListener("submit", async (e) => {
   e.preventDefault();
   const texte = $("texte").value.trim();
   if (!texte) return;
   $("texte").value = "";
+  if (annonce) terminer();
   if (!enCours) await demarrer();
   if (!lien) return;
   ligne("moi", texte);
@@ -250,12 +264,36 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && $("eveil").checked) garderAllume(true);
 });
 setInterval(() => {
-  if (!lien) return prevoir();
+  if (!lien) { if (aDire.length && !enCours && audio.debloque) direSuite(); return prevoir(); }
   if (audio.parle || actions) activite = Date.now();
+  if (annonce) { if (annonce.dite && !audio.parle) { terminer(); direSuite(); } else if (Date.now() - activite > silence) terminer(); return; }
   const voulu = actions ? "action" : audio.parle ? "parle" : "ecoute";
   if (voulu !== etat) afficherEtat(voulu);
   if (Date.now() - activite > silence) terminer();
 }, 200);
+
+// Rappels et travaux terminés : affichés sur toutes les pages ouvertes, dits par une seule.
+async function direSuite() {
+  while (aDire.length && !enCours) {
+    const a = aDire.shift();
+    const { parle } = await api("/api/prendre", { id: a.id }).catch(() => ({}));
+    if (parle && !enCours) { audio.bip(); return demarrer(a); }
+  }
+}
+
+async function suivreAnnonces() {
+  let ou = {};
+  for (;;) {
+    try {
+      const r = await api("/api/annonces", ou);
+      for (const a of r.annonces) { carte({ titre: a.titre, texte: a.texte.slice(0, 600) }); aDire.push(a); }
+      ou = { serie: r.serie, n: r.n };
+      // sans geste sur la page, le navigateur interdit le son : la carte suffit
+      if (audio.debloque) direSuite(); else aDire.length = 0;
+    } catch { await new Promise((f) => setTimeout(f, 15000)); }
+  }
+}
+suivreAnnonces();
 
 const toile = $("onde").getContext("2d");
 let lisse = 0, couleur = "";
