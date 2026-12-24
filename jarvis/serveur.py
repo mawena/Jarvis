@@ -12,8 +12,11 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import __version__, ccs, config, gemini
+from . import __version__, ccs, config, courriel, gemini
+from .agenda import AgendaErreur, telecharger
 from .annonces import Annonces
+from .comptes import CompteErreur, Comptes
+from .courriel import CourrielErreur
 from .outils import DECLARATIONS, Memoire, Outils
 from .rappels import Rappels
 from .suivi import Suivi
@@ -83,7 +86,9 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser):
     annonces = Annonces(diffuser)
     rappels = Rappels(cfg["rappels"], annonces, cfg["fuseau"])
     suivi = Suivi(annonces)
-    outils = outils or Outils(memoire, rappels=rappels, suivi=suivi)
+    comptes = Comptes(cfg["comptes"])
+    outils = outils or Outils(memoire, rappels=rappels, suivi=suivi, comptes=comptes,
+                              fuseau=cfg["fuseau"])
 
     async def fond(_app):
         taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(suivi.tourner())]
@@ -122,6 +127,26 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser):
         d = await _corps(request)
         return web.json_response({"parle": annonces.prendre(str(d.get("id", "")))})
 
+    async def lister_comptes(_request):
+        return web.json_response({"comptes": comptes.vue()})
+
+    async def ajouter_compte(request):
+        """Essaie le compte avant de le garder."""
+        try:
+            c = comptes.preparer(await _corps(request))
+            if c["type"] == "agenda":
+                await telecharger(c["url"])
+            else:
+                await asyncio.to_thread(courriel.essayer, c)
+        except (CompteErreur, CourrielErreur, AgendaErreur) as e:
+            return web.json_response({"erreur": str(e)}, status=400)
+        comptes.ajouter(c)
+        return web.json_response({"comptes": comptes.vue()})
+
+    async def retirer_compte(request):
+        comptes.retirer(str((await _corps(request)).get("id", "")))
+        return web.json_response({"comptes": comptes.vue()})
+
     async def accueil(_request):
         return web.FileResponse(WEB / "index.html")
 
@@ -131,6 +156,9 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser):
     app.router.add_post("/api/confirmer", confirmer)
     app.router.add_post("/api/annonces", suite)
     app.router.add_post("/api/prendre", prendre)
+    app.router.add_post("/api/comptes", lister_comptes)
+    app.router.add_post("/api/comptes/ajouter", ajouter_compte)
+    app.router.add_post("/api/comptes/retirer", retirer_compte)
     app.router.add_get("/", accueil)
     app.router.add_static("/", WEB)
     app.cleanup_ctx.append(fond)
