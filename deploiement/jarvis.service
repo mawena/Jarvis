@@ -4,6 +4,11 @@ After=network-online.target ccs-bridge@charles-gamligo.service
 
 [Service]
 User=charles-gamligo
+# le groupe de nginx ouvre la socket ; personne d'autre ne peut parler à Jarvis sans Portier
+Group=www-data
+SupplementaryGroups=charles-gamligo
+RuntimeDirectory=jarvis
+RuntimeDirectoryMode=0750
 WorkingDirectory=/opt/jarvis
 ExecStart=/usr/bin/python3 -B -m jarvis
 Restart=on-failure

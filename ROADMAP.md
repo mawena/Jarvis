@@ -7,15 +7,15 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 - 0.5.0 à 0.6.4 : cerveau Claude d'appoint, pilotage du réseau CCS à la voix, oreilles hors de la maison.
 - Les essais et tâches restés ouverts (matériel PC, portable) sont abandonnés avec la refonte.
 
-## Jarvis sans PC, voix en direct (0.7.0) (en cours)
-- [x] Serveur : jetons éphémères, outils CCS, confirmation à l'écran, mémoire
-- [x] Page web : « Hey Jarvis » sur l'appareil, conversation, interruption, cartes
-- [x] Essai de bout en bout avec une voix de synthèse
-- [x] En ligne sur jarvis.mawena.cloud derrière Portier
+## Fait : Jarvis sans PC
+- 0.7.0 : voix en direct (Gemini Live), « Hey Jarvis » dans la page, outils CCS, confirmation à l'écran, derrière Portier.
+
+## Toujours à l'écoute (0.8.0) (en cours)
+- [x] Rappels, réveils et minuteurs
+- [x] Suivre un travail confié à Claude et annoncer sa fin ; lire une session et lui écrire
+- [x] Appli Android (dans CCS) : mot d'éveil écran éteint, même serveur
+- [x] Boutons Jarvis des applis CCS : ouvrir ce Jarvis
 - [ ] Essais réels à la voix sur le Pixel et l'iPhone (Charles)
 
-## Toujours à l'écoute
-- [ ] Appli Android : mot d'éveil écran éteint (service en avant-plan), même serveur
-- [ ] Boutons Jarvis des applis CCS : ouvrir ce Jarvis (ils visent encore l'ancien cerveau)
-- [ ] Suivre un travail lancé à Claude et annoncer sa fin
-- [ ] Agenda, courriels, rappels et minuteurs
+## Vie quotidienne
+- [ ] Courriels et agenda (accord de Charles attendu : leur contenu irait à Google)
