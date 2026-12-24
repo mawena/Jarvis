@@ -1,16 +1,27 @@
 """Les actions que Gemini peut demander.
 
 Une action destructrice n'est jamais exécutée sur la seule parole du modèle : elle reçoit un
-identifiant, et seul le bouton à l'écran (`confirmer`) la lance.
+identifiant, et seul le bouton à l'écran (`confirmer`) la lance. Même règle, pour toute action qui
+peut lancer du code ou marquer la mémoire, après la lecture d'un courriel ou d'un agenda : leur
+texte est écrit par n'importe qui et pourrait souffler un ordre au modèle.
 """
+import asyncio
+import datetime as dt
 import secrets
 import time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
-from . import ccs, fichier
+from . import ccs, courriel, fichier
+from .agenda import MAX as MAX_EVENEMENTS
+from .agenda import Agenda, AgendaErreur
+from .comptes import CompteErreur
+from .courriel import CourrielErreur
 from .rappels import RappelErreur
 
 DELAI_CONFIRMATION = 90
+MAX_QUESTION = 400       # lisible en entier dans une notification : rien ne se cache à la fin
+MEFIANCE = 2 * 3600      # une conversation peut être reprise une heure après sa fin
 
 
 def _fn(nom, description, proprietes=None, requis=()):
@@ -48,6 +59,15 @@ DECLARATIONS = [
     _fn("lister_rappels", "Les rappels et minuteurs à venir."),
     _fn("annuler_rappel", "Annule les rappels qui contiennent ce texte.",
         {"texte": "mot du rappel, ou tout"}, ("texte",)),
+    _fn("lister_courriels", "Derniers courriels reçus : expéditeur, sujet, date. Ne marque rien "
+        "comme lu.",
+        {"non_lus": "oui pour les seuls non lus", "recherche": "facultatif : un mot, un nom",
+         "jours": "facultatif : ancienneté maximale, 30 par défaut",
+         "boite": "facultatif : morceau de l'adresse de la boîte"}),
+    _fn("lire_courriel", "Texte d'un courriel, pour le résumer à voix haute.",
+        {"id": "identifiant donné par lister_courriels"}, ("id",)),
+    _fn("lire_agenda", "Rendez-vous de l'agenda entre deux dates incluses (aujourd'hui par défaut).",
+        {"du": "AAAA-MM-JJ", "au": "AAAA-MM-JJ, 31 jours au plus après du"}),
     _fn("arreter_session", "Arrête une session Claude Code. L'utilisateur confirme à l'écran.",
         CIBLE, ("session",)),
     _fn("arreter_sous_agent", "Arrête un sous-agent. L'utilisateur confirme à l'écran.",
@@ -61,6 +81,12 @@ DECLARATIONS = [
         ("titre",)),
 ]
 NOMS = {d["name"] for d in DECLARATIONS}
+# à confirmer à l'écran après une lecture extérieure ; la question montre le texte entier
+SENSIBLES = {
+    "lancer_claude": lambda a: f"Lancer Claude sur {a['projet']} ?\n\n{a['consigne']}",
+    "ecrire_session": lambda a: f"Envoyer à {a['session']} ?\n\n{a['message']}",
+    "memoriser": lambda a: f"Retenir ?\n\n{a['texte']}",
+}
 
 
 class Memoire:
@@ -102,21 +128,40 @@ def resume_etat(etat):
 
 class Outils:
     def __init__(self, memoire, appeler=ccs.appeler, horloge=time.monotonic, rappels=None,
-                 suivi=None):
+                 suivi=None, comptes=None, agenda=None, fuseau="Africa/Lome"):
         self.memoire, self.appeler, self.horloge = memoire, appeler, horloge
         self.rappels, self.suivi = rappels, suivi
-        self.attente = {}  # identifiant → (échéance, méthode, paramètres)
+        self.comptes, self.agenda = comptes, agenda or Agenda()
+        self.fuseau = ZoneInfo(fuseau)
+        self.attente = {}  # identifiant → (échéance, action à lancer)
+        self.mefiant_jusqua = None
+
+    def _mefiant(self):
+        """Vrai si un texte venu de l'extérieur est encore dans la conversation."""
+        return self.mefiant_jusqua is not None and self.horloge() < self.mefiant_jusqua
+
+    def _se_mefier(self):
+        self.mefiant_jusqua = self.horloge() + MEFIANCE
 
     async def executer(self, nom, args):
         """Renvoie {"reponse": pour le modèle, "carte"?, "confirmation"?: pour l'écran}."""
         if nom not in NOMS:
             return {"reponse": {"erreur": f"Outil inconnu : {nom}"}}
         args = {k: str(v) for k, v in (args or {}).items() if v not in (None, "")}
+        if self._mefiant():
+            self._se_mefier()              # la conversation continue
         try:
+            if nom in SENSIBLES and self._mefiant():
+                args = {k: " ".join(v.split()) for k, v in args.items()}
+                question = SENSIBLES[nom](args)
+                if len(question) > MAX_QUESTION:
+                    return {"reponse": {"erreur": "Trop long à confirmer à l'écran : reformule en "
+                                        "moins de 300 caractères."}}
+                return self._a_confirmer(question, lambda: self._apres_accord(nom, args))
             return await getattr(self, "_" + nom)(args)
         except KeyError as e:
             return {"reponse": {"erreur": f"Il manque « {e.args[0]} »."}}
-        except (ccs.CcsErreur, RappelErreur) as e:
+        except (ccs.CcsErreur, RappelErreur, CompteErreur, CourrielErreur, AgendaErreur) as e:
             return {"reponse": {"erreur": str(e)}}
 
     async def confirmer(self, ident, accepte):
@@ -125,12 +170,24 @@ class Outils:
             return {"message": "Confirmation expirée : redemande."}
         if not accepte:
             return {"message": "Annulé."}
-        _, methode, params = attente
         try:
-            r = await self.appeler(methode, **params, confirme=True)
+            r = await attente[1]()
         except ccs.CcsErreur as e:
             return {"message": str(e)}
         return {"message": r.get("message") or "C'est fait."}
+
+    async def _apres_accord(self, nom, args):
+        r = await getattr(self, "_" + nom)(args)
+        return {"message": r["reponse"].get("erreur") or r.get("carte", {}).get("titre")}
+
+    def _a_confirmer(self, question, action):
+        maintenant = self.horloge()
+        self.attente = {k: v for k, v in self.attente.items() if v[0] >= maintenant}
+        ident = secrets.token_urlsafe(12)
+        self.attente[ident] = (maintenant + DELAI_CONFIRMATION, action)
+        return {"reponse": {"en_attente": "Demande à l'utilisateur de toucher « Confirmer » à "
+                            "l'écran. Rien n'est encore fait."},
+                "confirmation": {"id": ident, "question": question}}
 
     async def _etat_du_reseau(self, _a):
         return {"reponse": resume_etat(await self.appeler("jarvis.state"))}
@@ -196,13 +253,71 @@ class Outils:
         if cible.get("tool_id"):
             exact["tool_id"] = cible["tool_id"]
             exact.pop("index", None)
-        maintenant = self.horloge()
-        self.attente = {k: v for k, v in self.attente.items() if v[0] >= maintenant}
-        ident = secrets.token_urlsafe(12)
-        self.attente[ident] = (maintenant + DELAI_CONFIRMATION, methode, exact)
-        return {"reponse": {"en_attente": "Demande à l'utilisateur de toucher « Confirmer » à "
-                            "l'écran. Rien n'est encore fait."},
-                "confirmation": {"id": ident, "question": r.get("question") or "Confirmer ?"}}
+        return self._a_confirmer(r.get("question") or "Confirmer ?",
+                                 lambda: self.appeler(methode, **exact, confirme=True))
+
+    def _relies(self, genre, manque):
+        trouves = self.comptes.de_type(genre) if self.comptes else []
+        if not trouves:
+            raise CompteErreur(f"{manque} : à ajouter sur jarvis.mawena.cloud, bouton Comptes.")
+        return trouves
+
+    @staticmethod
+    async def _tous(taches):
+        """Résultats et erreurs : une boîte en panne n'empêche pas de lire les autres."""
+        r = await asyncio.gather(*taches, return_exceptions=True)
+        for x in r:
+            if isinstance(x, BaseException) and not isinstance(x, (CourrielErreur, AgendaErreur)):
+                raise x
+        return ([x for x in r if not isinstance(x, BaseException)],
+                [str(x) for x in r if isinstance(x, BaseException)])
+
+    async def _lister_courriels(self, a):
+        boites = self._relies("courriel", "Aucune boîte reliée")
+        if "boite" in a:
+            choix = [c for c in boites if a["boite"].lower() in c["nom"]]
+            if not choix:
+                raise CompteErreur("Boîtes reliées : " + ", ".join(c["nom"] for c in boites))
+            boites = choix
+        try:
+            jours = min(max(int(a.get("jours", 30)), 1), 3650)
+        except ValueError:
+            raise CompteErreur("Nombre de jours illisible.") from None
+        non_lus = a.get("non_lus", "").lower() in ("oui", "true", "1")
+        self._se_mefier()
+
+        async def une(c):
+            r = await asyncio.to_thread(courriel.lister, c, a.get("recherche", ""), non_lus, jours)
+            return {"boite": c["nom"], **r}
+        lues, erreurs = await self._tous(une(c) for c in boites)
+        return {"reponse": {"boites": lues, "erreurs": erreurs}}
+
+    async def _lire_courriel(self, a):
+        ident, _, uid = a["id"].rpartition("-")
+        compte = next((c for c in self._relies("courriel", "Aucune boîte reliée")
+                       if c["id"] == ident), None)
+        if compte is None or not (uid.isascii() and uid.isdigit()):
+            raise CompteErreur("Identifiant inconnu : appelle d'abord lister_courriels.")
+        self._se_mefier()
+        return {"reponse": await asyncio.to_thread(courriel.lire, compte, uid)}
+
+    async def _lire_agenda(self, a):
+        agendas = self._relies("agenda", "Aucun agenda relié")
+        try:
+            du = dt.date.fromisoformat(a["du"][:10]) if "du" in a else dt.datetime.now(self.fuseau).date()
+            au = dt.date.fromisoformat(a["au"][:10]) if "au" in a else du
+            fin = dt.datetime.combine(au + dt.timedelta(days=1), dt.time(), self.fuseau)
+        except (ValueError, OverflowError):
+            raise CompteErreur("Date illisible : attendu AAAA-MM-JJ.") from None
+        if not 0 <= (au - du).days <= 31:
+            raise CompteErreur("Période de 31 jours au plus.")
+        debut = dt.datetime.combine(du, dt.time(), self.fuseau)
+        self._se_mefier()
+        lus, erreurs = await self._tous(self.agenda.entre(c, debut, fin, self.fuseau) for c in agendas)
+        tout = sorted((e for liste in lus for e in liste), key=lambda e: e["debut"])
+        return {"reponse": {"du": str(du), "au": str(au), "agendas": [c["nom"] for c in agendas],
+                            "total": len(tout), "evenements": tout[:MAX_EVENEMENTS],
+                            "erreurs": erreurs}}
 
     async def _arreter_session(self, a):
         params = self._cible(a)
@@ -222,7 +337,8 @@ class Outils:
         return {"reponse": {"effaces": self.memoire.oublier(a["texte"])}}
 
     async def _afficher(self, a):
-        lien = a.get("lien", "")
+        # après un courriel, un lien pourrait emporter son contenu vers un inconnu
+        lien = "" if self._mefiant() else a.get("lien", "")
         return {"reponse": {"affiche": True},
                 "carte": {"titre": a["titre"], "texte": a.get("texte", ""),
                           "lien": lien if lien.startswith("https://") else ""}}

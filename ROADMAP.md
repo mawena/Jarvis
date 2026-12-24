@@ -10,12 +10,13 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 ## Fait : Jarvis sans PC
 - 0.7.0 : voix en direct (Gemini Live), « Hey Jarvis » dans la page, outils CCS, confirmation à l'écran, derrière Portier.
 
-## Toujours à l'écoute (0.8.0) (en cours)
+## Toujours à l'écoute (0.8.0)
 - [x] Rappels, réveils et minuteurs
 - [x] Suivre un travail confié à Claude et annoncer sa fin ; lire une session et lui écrire
 - [x] Appli Android (dans CCS) : mot d'éveil écran éteint, même serveur
 - [x] Boutons Jarvis des applis CCS : ouvrir ce Jarvis
 - [ ] Essais réels à la voix sur le Pixel et l'iPhone (Charles)
 
-## Vie quotidienne
-- [ ] Courriels et agenda (accord de Charles attendu : leur contenu irait à Google)
+## Vie quotidienne (0.9.0) (en cours)
+- [x] Courriels et agenda en lecture seule, écran « Comptes », confirmation après lecture (accord de Charles du 24/12/2026)
+- [ ] Relier l'agenda réel et, s'il le veut, Gmail (Charles : adresse secrète et mot de passe d'application)

@@ -1,5 +1,6 @@
 import { Audio16 } from "./audio.js";
 import { Eveil } from "./eveil.js";
+import { api } from "./api.js";
 import { base64, ouvrir } from "./live.js";
 
 const $ = (id) => document.getElementById(id);
@@ -67,18 +68,6 @@ function surBloc(pcm) {
   const message = { realtimeInput: { audio: { data: base64(pcm), mimeType: "audio/pcm;rate=16000" } } };
   if (lien) lien.envoyer(message);
   else if (attente.length < 100) attente.push(message);
-}
-
-async function api(chemin, corps = {}) {
-  const r = await fetch(chemin, {
-    method: "POST", redirect: "manual",
-    headers: { "Content-Type": "application/json", "X-Jarvis": "1" },
-    body: JSON.stringify(corps),
-  });
-  if (r.type === "opaqueredirect" || r.status === 401) throw new Error("Session expirée : recharge la page.");
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.erreur || `Erreur du serveur (${r.status}).`);
-  return d;
 }
 
 async function demarrer(aAnnoncer = null) {

@@ -38,7 +38,7 @@ main > section + section { border-left: 1px solid var(--line); }
 #fil li.note, .vide { color: var(--muted); font-size: 13.5px; padding: 0; }
 #fil li.note { padding: 0 4px; }
 #saisie { display: flex; gap: 8px; }
-input[type="text"] { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; }
+input:not([type="checkbox"]) { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; }
 button, .carte a { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; cursor: pointer; }
 button:hover, .carte a:hover { background: var(--soft); }
 button.fort { background: var(--fg); color: var(--bg); border-color: var(--fg); }
@@ -48,12 +48,31 @@ button.fort { background: var(--fg); color: var(--bg); border-color: var(--fg); 
 .carte p { margin: 0; white-space: pre-wrap; font-size: 13.5px; color: var(--muted); }
 .carte a { display: inline-flex; align-items: center; margin-top: 10px; text-decoration: none; }
 .carte.question { border-left: 3px solid var(--attente); }
-.carte.question p { color: var(--fg); font-size: 15px; }
+.carte.question p { max-height: 50vh; overflow: auto; color: var(--fg); font-size: 15px; }
 .carte .choix { display: flex; gap: 8px; margin-top: 10px; }
+dialog { width: min(920px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 20px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); }
+dialog::backdrop { background: rgba(0,0,0,.5); }
+dialog h2 { margin: 0; }
+dialog h3 { margin: 0; font-size: 15px; }
+dialog form h3 + .info { margin: 0; }
+.tete { display: flex; align-items: center; justify-content: space-between; }
+.info, #etat-comptes { color: var(--muted); font-size: 13.5px; }
+.info a { color: var(--fg); }
+#etat-comptes:empty { display: none; }
+#etat-comptes.rate { color: var(--erreur); }
+#liste-comptes { list-style: none; margin: 0 0 16px; padding: 0; }
+#liste-comptes li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+#liste-comptes div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#liste-comptes small { display: block; color: var(--muted); }
+.ajouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.ajouts form { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.ajouts label { display: grid; gap: 4px; font-size: 13.5px; }
+.ajouts button { margin-top: auto; }
 @media (max-width: 899px) {
+  .ajouts input { font-size: 16px; }
   body { height: auto; min-height: 100dvh; }
   header { flex-wrap: wrap; gap: 4px 12px; padding: 8px 16px; }
-  .bascule { width: 100%; }
+  .bascule { width: 100%; order: 1; }
   main { display: block; }
   main > section { padding: 16px; overflow: visible; }
   main > section + section { border-left: 0; border-top: 1px solid var(--line); }

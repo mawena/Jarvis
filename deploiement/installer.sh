@@ -6,6 +6,8 @@ HOTE=jarvis.mawena.cloud
 UTILISATEUR=charles-gamligo
 CONF="/etc/nginx/sites-available/$HOTE.conf"
 
+dpkg -s python3-recurring-ical-events >/dev/null 2>&1 || apt-get install -y -qq --no-install-recommends python3-recurring-ical-events
+
 # Code (copie séparée du dépôt : un travail en cours ne touche pas la production).
 rm -rf /opt/jarvis.neuf
 install -d /opt/jarvis.neuf

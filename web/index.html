@@ -11,12 +11,14 @@
 <link rel="apple-touch-icon" href="/icone-192.png">
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
+<script type="module" src="/comptes.js"></script>
 </head>
 <body data-etat="arret">
 <header>
   <h1>Jarvis</h1>
   <p id="etat" role="status">À l'arrêt</p>
   <label class="bascule"><input type="checkbox" id="eveil"> <span>Écouter « Hey Jarvis »</span></label>
+  <button id="ouvrir-comptes" type="button">Comptes</button>
 </header>
 <main>
   <section class="coeur" aria-label="Voix">
@@ -25,7 +27,7 @@
     <div id="confirmations"></div>
   </section>
   <section class="fil" aria-label="Conversation">
-    <ol id="fil"><li class="vide">Essaie : « qu'est-ce qui tourne en ce moment ? », « quel temps fait-il à Lomé ? », « demande à Claude de vérifier les tests de CCS ».</li></ol>
+    <ol id="fil"><li class="vide">Essaie : « qu'est-ce qui tourne en ce moment ? », « lis-moi mes courriels non lus », « qu'ai-je demain ? », « demande à Claude de vérifier les tests de CCS ».</li></ol>
     <form id="saisie">
       <input id="texte" type="text" autocomplete="off" placeholder="Ou écris à Jarvis" aria-label="Message">
       <button type="submit">Envoyer</button>
@@ -36,5 +38,27 @@
     <div id="cartes"><p class="vide">Les listes, liens et travaux lancés s'affichent ici.</p></div>
   </section>
 </main>
+<dialog id="comptes" aria-labelledby="titre-comptes">
+  <div class="tete"><h2 id="titre-comptes">Comptes</h2><button id="fermer-comptes" type="button">Fermer</button></div>
+  <p class="info">Jarvis lit, sans rien modifier ni envoyer. Ce qu'il lit passe par Google (Gemini).</p>
+  <ul id="liste-comptes"></ul>
+  <p id="etat-comptes" role="status"></p>
+  <div class="ajouts">
+    <form id="ajout-agenda">
+      <h3>Ajouter un agenda</h3>
+      <p class="info">Google Agenda, sur ordinateur : Paramètres, ton agenda, « Adresse secrète au format iCal ».</p>
+      <label>Nom<input name="nom" type="text" autocomplete="off" placeholder="Perso" maxlength="60"></label>
+      <label>Adresse iCal<input name="url" type="password" autocomplete="off" required placeholder="https://calendar.google.com/…"></label>
+      <button type="submit" class="fort">Ajouter l'agenda</button>
+    </form>
+    <form id="ajout-courriel">
+      <h3>Ajouter une boîte mail</h3>
+      <p class="info">Gmail, iCloud, Yahoo ou mawena.cloud, avec un mot de passe d'application. Pour Gmail : <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">en créer un</a>.</p>
+      <label>Adresse<input name="adresse" type="email" autocomplete="off" required></label>
+      <label>Mot de passe d'application<input name="mdp" type="password" autocomplete="off" required></label>
+      <button type="submit" class="fort">Ajouter la boîte</button>
+    </form>
+  </div>
+</dialog>
 </body>
 </html>
