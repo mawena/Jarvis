@@ -1,0 +1,295 @@
+import { Audio16 } from "./audio.js";
+import { Eveil } from "./eveil.js";
+import { base64, ouvrir } from "./live.js";
+
+const $ = (id) => document.getElementById(id);
+const TEXTES = {
+  arret: ["À l'arrêt", "Touche le cercle pour parler."],
+  veille: ["En veille : dis « Hey Jarvis »", "Rien n'est envoyé avant « Hey Jarvis »."],
+  connexion: ["Connexion…", "Tu peux déjà parler."],
+  ecoute: ["Je t'écoute", "Touche le cercle pour terminer."],
+  parle: ["Jarvis parle", "Parle pour l'interrompre."],
+  action: ["J'agis…", "Un instant."],
+  erreur: ["Erreur", "Touche le cercle pour réessayer."],
+};
+
+const audio = new Audio16(surBloc);
+const eveil = new Eveil(() => { audio.bip(); demarrer(); });
+let lien = null;          // connexion Live prête
+let generation = 0;       // change à chaque fin : les réponses d'une conversation close sont ignorées
+let enCours = false;      // conversation demandée (connexion comprise)
+let attente = [];         // voix captée pendant la connexion : rien n'est perdu
+let activite = 0, silence = 25000, actions = 0, niveau = 0, etat = "arret";
+let poignee = null, poigneeA = 0;
+let bulles = {};
+let avance = null;        // jeton préparé pendant la veille : la connexion part aussitôt
+const AGE_MAX = 9 * 60e3; // le serveur accorde 10 minutes pour l'ouvrir
+
+function prevoir() {
+  if (enCours || !$("eveil").checked || !audio.flux || (avance && Date.now() - avance.a < AGE_MAX)) return;
+  const p = api("/api/session");
+  avance = { a: Date.now(), p };
+  p.catch(() => { if (avance?.p === p) avance = null; });
+}
+
+function session() {
+  const a = avance;
+  avance = null;
+  return a && Date.now() - a.a < AGE_MAX ? a.p.catch(() => api("/api/session")) : api("/api/session");
+}
+
+// l'heure est celle de l'appareil, au moment d'ouvrir
+function aLHeure(setup) {
+  const maintenant = new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" });
+  const fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return { ...setup, systemInstruction: { parts: [...setup.systemInstruction.parts, { text: `Date et heure : ${maintenant} (${fuseau}).` }] } };
+}
+
+function afficherEtat(nom, detail) {
+  etat = nom;
+  document.body.dataset.etat = nom;
+  $("etat").textContent = detail || TEXTES[nom][0];
+  $("aide").textContent = TEXTES[nom][1];
+}
+
+function repos() {
+  afficherEtat($("eveil").checked && audio.flux ? "veille" : "arret");
+  prevoir();
+}
+
+function surBloc(pcm) {
+  let s = 0;
+  for (const v of pcm) s += v * v;
+  niveau = Math.min(1, Math.sqrt(s / pcm.length) / 6000);
+  if (!enCours) { if ($("eveil").checked) eveil.ajouter(pcm); return; }
+  const message = { realtimeInput: { audio: { data: base64(pcm), mimeType: "audio/pcm;rate=16000" } } };
+  if (lien) lien.envoyer(message);
+  else if (attente.length < 100) attente.push(message);
+}
+
+async function api(chemin, corps = {}) {
+  const r = await fetch(chemin, {
+    method: "POST", redirect: "manual",
+    headers: { "Content-Type": "application/json", "X-Jarvis": "1" },
+    body: JSON.stringify(corps),
+  });
+  if (r.type === "opaqueredirect" || r.status === 401) throw new Error("Session expirée : recharge la page.");
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.erreur || `Erreur du serveur (${r.status}).`);
+  return d;
+}
+
+async function demarrer() {
+  if (enCours) return;
+  enCours = true;
+  const g = ++generation;
+  attente = [];
+  bulles = {};
+  afficherEtat("connexion");
+  try {
+    await audio.ouvrir();
+    let erreur;
+    const reprise = poignee && Date.now() - poigneeA < 3600e3 ? poignee : null;
+    for (const essai of reprise ? [reprise, null] : [null]) {
+      const s = await session();
+      silence = s.silence_s * 1000;
+      for (const [i, modele] of s.modeles.entries()) {
+        // un jeton ne sert qu'à une connexion : le modèle de secours en demande un autre
+        const jeton = i ? (await api("/api/session")).jeton : s.jeton;
+        try {
+          const l = await ouvrir({ jeton, modele, setup: aLHeure(s.setup), poignee: essai,
+            surMessage: (m) => g === generation && surMessage(m), surFin: (e) => g === generation && surFin(e) });
+          if (g !== generation) return l.fermer();
+          lien = l;
+          attente.forEach(l.envoyer);
+          attente = [];
+          activite = Date.now();
+          afficherEtat("ecoute");
+          return;
+        } catch (e) { erreur = e; }
+      }
+    }
+    throw erreur;
+  } catch (e) {
+    if (g !== generation) return;
+    terminer();
+    const refus = e.name === "NotAllowedError";
+    afficherEtat("erreur", refus ? "Micro refusé : autorise-le dans le navigateur." : e.message);
+  }
+}
+
+function terminer() {
+  generation += 1;
+  lien?.fermer();
+  lien = null;
+  enCours = false;
+  attente = [];
+  actions = 0;
+  audio.couper();
+  eveil.vider();
+  if (!$("eveil").checked) audio.fermer();
+  repos();
+}
+
+function surFin(e) {
+  const attendue = e.code === 1000 || e.code === 1001;
+  terminer();
+  if (!attendue) note(`Conversation coupée (${e.code}). Elle reprendra où elle en était.`);
+}
+
+function ligne(classe, texte) {
+  $("fil").querySelector(".vide")?.remove();
+  const li = document.createElement("li");
+  li.className = classe;
+  li.textContent = texte;
+  $("fil").append(li);
+  li.scrollIntoView({ block: "nearest" });
+  return li;
+}
+const note = (t) => ligne("note", t);
+
+function transcrire(qui, texte) {
+  bulles[qui] ??= ligne(qui, "");
+  bulles[qui].textContent += texte;
+  bulles[qui].scrollIntoView({ block: "nearest" });
+}
+
+function surMessage(m) {
+  const c = m.serverContent;
+  if (c) {
+    if (c.inputTranscription?.text) { transcrire("moi", c.inputTranscription.text); activite = Date.now(); }
+    if (c.outputTranscription?.text) transcrire("jarvis", c.outputTranscription.text);
+    for (const p of c.modelTurn?.parts || []) if (p.inlineData) { audio.jouer(p.inlineData.data); activite = Date.now(); }
+    if (c.interrupted) audio.couper();
+    if (c.turnComplete || c.interrupted) bulles = {};
+  }
+  if (m.toolCall) for (const appel of m.toolCall.functionCalls || []) agir(appel);
+  if (m.sessionResumptionUpdate?.resumable) { poignee = m.sessionResumptionUpdate.newHandle; poigneeA = Date.now(); }
+  if (m.goAway) { terminer(); demarrer(); }
+}
+
+async function agir({ id, name, args }) {
+  const g = generation;
+  actions += 1;
+  let resultat;
+  try { resultat = await api("/api/outil", { nom: name, args: args || {} }); }
+  catch (e) { resultat = { reponse: { erreur: e.message } }; }
+  if (resultat.carte) carte(resultat.carte);
+  if (name === "memoriser" || name === "oublier") avance = null;
+  if (resultat.confirmation) demander(resultat.confirmation);
+  if (g !== generation) return;
+  actions -= 1;
+  activite = Date.now();
+  lien?.envoyer({ toolResponse: { functionResponses: [{ id, name, response: resultat.reponse }] } });
+}
+
+function element(nom, attributs, ...enfants) {
+  const e = Object.assign(document.createElement(nom), attributs);
+  e.append(...enfants);
+  return e;
+}
+
+function carte({ titre, texte, lien: url }) {
+  $("cartes").querySelector(".vide")?.remove();
+  const c = element("article", { className: "carte" }, element("h3", { textContent: titre }));
+  if (texte) c.append(element("p", { textContent: texte }));
+  if (url?.startsWith("https://")) c.append(element("a", { href: url, target: "_blank", rel: "noopener", textContent: "Ouvrir" }));
+  $("cartes").prepend(c);
+}
+
+function demander({ id, question }) {
+  const bloc = element("article", { className: "carte question", role: "alertdialog" }, element("p", { textContent: question }));
+  const repondre = async (accepte) => {
+    bloc.remove();
+    try { note((await api("/api/confirmer", { id, accepte })).message); }
+    catch (e) { note(e.message); }
+  };
+  bloc.append(element("div", { className: "choix" },
+    element("button", { type: "button", className: "fort", textContent: "Confirmer", onclick: () => repondre(true) }),
+    element("button", { type: "button", textContent: "Annuler", onclick: () => repondre(false) })));
+  $("confirmations").append(bloc);
+  bloc.scrollIntoView({ block: "nearest" });
+  setTimeout(() => bloc.remove(), 90000);
+}
+
+let verrou = null;
+async function garderAllume(oui) {
+  try {
+    if (oui && !verrou) { verrou = await navigator.wakeLock?.request("screen"); verrou?.addEventListener("release", () => { verrou = null; }); }
+    else if (!oui) { await verrou?.release(); verrou = null; }
+  } catch { verrou = null; }
+}
+
+$("eveil").addEventListener("change", async () => {
+  const oui = $("eveil").checked;
+  localStorage.setItem("eveil", oui ? "1" : "");
+  garderAllume(oui);
+  try {
+    if (oui) { await eveil.charger(); await audio.ouvrir(); eveil.vider(); }
+    else if (!enCours) audio.fermer();
+    if (!enCours) repos();
+  } catch (e) {
+    $("eveil").checked = false;
+    afficherEtat("erreur", e.name === "NotAllowedError" ? "Micro refusé : autorise-le dans le navigateur." : `Écoute impossible : ${e.message}`);
+  }
+});
+$("orbe").addEventListener("click", () => (enCours ? terminer() : demarrer()));
+$("saisie").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const texte = $("texte").value.trim();
+  if (!texte) return;
+  $("texte").value = "";
+  if (!enCours) await demarrer();
+  if (!lien) return;
+  ligne("moi", texte);
+  bulles = {};
+  activite = Date.now();
+  lien.envoyer({ realtimeInput: { text: texte } });
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && $("eveil").checked) garderAllume(true);
+});
+setInterval(() => {
+  if (!lien) return prevoir();
+  if (audio.parle || actions) activite = Date.now();
+  const voulu = actions ? "action" : audio.parle ? "parle" : "ecoute";
+  if (voulu !== etat) afficherEtat(voulu);
+  if (Date.now() - activite > silence) terminer();
+}, 200);
+
+const toile = $("onde").getContext("2d");
+let lisse = 0, couleur = "";
+const calme = matchMedia("(prefers-reduced-motion: reduce)");
+function dessiner(t) {
+  const n = audio.parle ? audio.niveauSortie() : audio.flux ? niveau : 0;
+  lisse += (n - lisse) * 0.2;
+  couleur = getComputedStyle(document.body).getPropertyValue("--onde");
+  toile.clearRect(0, 0, 480, 480);
+  toile.strokeStyle = couleur;
+  const actif = etat === "ecoute" || etat === "parle" || etat === "action" || etat === "connexion";
+  for (let i = 0; i < 4; i++) {
+    const souffle = calme.matches ? 0 : Math.sin(t / 900 + i) * 3;
+    toile.globalAlpha = (actif ? 0.9 : 0.45) - i * 0.18;
+    toile.lineWidth = i ? 2 : 5;
+    toile.beginPath();
+    toile.arc(240, 240, 90 + i * 30 + lisse * (20 + i * 14) + souffle, 0, Math.PI * 2);
+    toile.stroke();
+  }
+  if (actif && !calme.matches) {
+    toile.globalAlpha = 1;
+    toile.lineWidth = 6;
+    for (let i = 0; i < 3; i++) {
+      const a = t / 700 + (i * Math.PI * 2) / 3;
+      toile.beginPath();
+      toile.arc(240, 240, 66, a, a + 1.2);
+      toile.stroke();
+    }
+  }
+  requestAnimationFrame(dessiner);
+}
+requestAnimationFrame(dessiner);
+
+if (localStorage.getItem("eveil")) {
+  $("eveil").checked = true;
+  $("eveil").dispatchEvent(new Event("change"));
+}

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jarvis</title>
+<meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e10" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="/icone.svg">
+<link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body data-etat="arret">
+<header>
+  <h1>Jarvis</h1>
+  <p id="etat" role="status">À l'arrêt</p>
+  <label class="bascule"><input type="checkbox" id="eveil"> <span>Écouter « Hey Jarvis »</span></label>
+</header>
+<main>
+  <section class="coeur" aria-label="Voix">
+    <button id="orbe" type="button" aria-label="Parler à Jarvis"><canvas id="onde" width="480" height="480" aria-hidden="true"></canvas></button>
+    <p id="aide">Touche le cercle pour parler.</p>
+    <div id="confirmations"></div>
+  </section>
+  <section class="fil" aria-label="Conversation">
+    <ol id="fil"><li class="vide">Essaie : « qu'est-ce qui tourne en ce moment ? », « quel temps fait-il à Lomé ? », « demande à Claude de vérifier les tests de CCS ».</li></ol>
+    <form id="saisie">
+      <input id="texte" type="text" autocomplete="off" placeholder="Ou écris à Jarvis" aria-label="Message">
+      <button type="submit">Envoyer</button>
+    </form>
+  </section>
+  <section class="cartes" aria-label="Cartes">
+    <h2>Cartes</h2>
+    <div id="cartes"><p class="vide">Les listes, liens et travaux lancés s'affichent ici.</p></div>
+  </section>
+</main>
+</body>
+</html>
