@@ -1,3 +1,0 @@
-[bindings.kotlin]
-package_name = "fr.mawena.jarvis.ffi"
-cdylib_name = "jarvis_ear_ffi"
