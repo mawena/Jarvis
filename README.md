@@ -37,6 +37,9 @@ Gemini Live ── demande un outil ──► navigateur ──► serveur Jarvi
 Le pont CCS pousse aussi ses événements au serveur Jarvis (`jarvis.watch`, CCS 2.29.0) : panneau et
 annonces suivent en moins d'une seconde. Les sessions des autres machines sont relues chaque minute.
 
+Le panneau **Machines** lit le client `tailscale` du serveur (`/run/tailscale/tailscaled.sock`) toutes les
+2 secondes quand il est à l'écran ; la charge des autres PC vient de CCS, chaque minute.
+
 L'appli Android suit le même chemin, ses outils passant par le pont CCS (`jarvis.live`).
 La voix ne passe pas par le VPS : c'est le chemin le plus court. La clé Gemini reste sur le VPS.
 

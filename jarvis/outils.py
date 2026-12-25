@@ -19,6 +19,7 @@ from .brief import Brief, BriefErreur, tous
 from .comptes import CompteErreur
 from .courriel import CourrielErreur
 from .erreurs import ActionErreur
+from .machines import resume as resume_machines
 from .passerelle import vue
 from .projets import TRAVAUX, Projets
 from .rappels import RappelErreur
@@ -43,8 +44,9 @@ def _fn(nom, description, proprietes=None, requis=()):
 CIBLE = {"session": "nom approché de la session ou du projet", "machine": "facultatif"}
 
 DECLARATIONS = [
-    _fn("etat_du_reseau", "État des machines, des sessions Claude Code en cours, de leurs "
-        "sous-agents et des travaux distants. À appeler avant de répondre sur ce qui tourne."),
+    _fn("etat_du_reseau", "État à la seconde des machines du réseau maillé (en ligne ou non, "
+        "liaison, charge, dernière présence), des sessions Claude Code en cours, de leurs sous-agents et "
+        "des travaux distants. À rappeler à chaque question : l'état change."),
     _fn("lancer_claude", "Confie un travail à Claude Code (code, fichiers, serveur, recherche "
         "longue) dans un projet. Travail en arrière-plan, visible dans CCS ; sa fin est annoncée "
         "toute seule.",
@@ -185,12 +187,13 @@ class Outils(Projets, Sessions, media.Medias):
 
     def __init__(self, memoire, appeler=ccs.appeler, horloge=time.monotonic, rappels=None,
                  suivi=None, comptes=None, agenda=None, fuseau="Africa/Lome",
-                 passerelle=None, brief=None):
+                 passerelle=None, brief=None, machines=None):
         self.memoire, self.appeler, self.horloge = memoire, appeler, horloge
         self.rappels, self.suivi = rappels, suivi
         self.comptes, self.agenda = comptes, agenda or Agenda()
         self.brief = brief or Brief(comptes=comptes, agenda=self.agenda, suivi=suivi, fuseau=fuseau,
                                     passerelle=passerelle, rappels=rappels)
+        self.machines = machines
         self.passerelle, self.depots = passerelle, depots.Cache(appeler)
         self.fuseau = ZoneInfo(fuseau)
         self.attente = {}  # identifiant → (échéance, action à lancer)
@@ -255,11 +258,23 @@ class Outils(Projets, Sessions, media.Medias):
                 "confirmation": {"id": ident, "question": question}}
 
     async def _etat_du_reseau(self, _a):
+        machines = await self.machines.relire() if self.machines else []
         p = self.passerelle
-        if p is not None and p.lien is not None and p.reseau:      # déjà en mémoire : réponse immédiate
-            await p.relire()
-            return {"reponse": resume_etat({**p.reseau, "summary": "", "sessions": p.sessions})}
-        return {"reponse": resume_etat(await self.appeler("jarvis.state"))}
+        try:
+            if p is not None and p.lien is not None and p.reseau:  # déjà en mémoire : réponse immédiate
+                await p.relire()
+                r = resume_etat({**p.reseau, "summary": "", "sessions": p.sessions})
+            else:
+                r = resume_etat(await self.appeler("jarvis.state"))
+        except ccs.CcsErreur as e:
+            if not machines:
+                raise
+            r = {"erreurs": [str(e)]}              # CCS en panne : les machines restent connues
+        if self.machines:
+            r = {"machines": resume_machines(machines), **r}
+            if self.machines.panne:
+                r["erreurs"] = [*r["erreurs"], self.machines.panne]
+        return {"reponse": r}
 
     async def _lancer_claude(self, a, titre="Claude travaille sur {}"):
         params = {"project": a["projet"], "message": a["consigne"]}

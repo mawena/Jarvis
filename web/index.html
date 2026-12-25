@@ -13,6 +13,7 @@
 <script type="module" src="/app.js"></script>
 <script type="module" src="/comptes.js"></script>
 <script type="module" src="/sessions.js"></script>
+<script type="module" src="/machines.js"></script>
 </head>
 <body data-etat="arret">
 <header>
@@ -29,19 +30,24 @@
     <div id="radio" hidden><span id="radio-titre"></span><button id="radio-pause" type="button">Pause</button><button id="radio-arret" type="button">Arrêter</button></div>
   </section>
   <section class="fil" aria-label="Conversation">
-    <ol id="fil"><li class="vide">Essaie : « qu'est-ce qui tourne en ce moment ? », « fais-moi le brief », « lis-moi mes courriels non lus », « qu'ai-je demain ? », « quels projets ont du code à pousser ? », « mets France Inter ».</li></ol>
+    <ol id="fil"><li class="vide">Essaie : « qu'est-ce qui tourne en ce moment ? », « quelles machines sont en ligne ? », « fais-moi le brief », « lis-moi mes courriels non lus », « qu'ai-je demain ? », « quels projets ont du code à pousser ? », « mets France Inter ».</li></ol>
     <form id="saisie">
       <input id="texte" type="text" autocomplete="off" placeholder="Ou écris à Jarvis" aria-label="Message">
       <button type="submit">Envoyer</button>
     </form>
   </section>
-  <section class="cartes" aria-label="Sessions et cartes">
+  <section class="cartes" aria-label="Sessions, machines et cartes">
     <div id="panneau-sessions">
       <div class="tete"><h2>Sessions <span id="direct"></span></h2>
         <label class="mode">Annoncer <select id="mode"><option value="rien">rien</option><option value="attentes">les questions</option><option value="tout">tout</option></select></label></div>
       <p id="etat-sessions" role="status"></p>
       <p id="sessions-vide" class="vide">Connexion à CCS…</p>
       <ul id="sessions"></ul>
+    </div>
+    <div id="panneau-machines">
+      <h2>Machines <span id="machines-compte"></span></h2>
+      <p id="machines-vide" class="vide">Connexion au réseau…</p>
+      <ul id="machines"></ul>
     </div>
     <h2>Cartes</h2>
     <div id="cartes"><p class="vide">Les listes, liens et travaux lancés s'affichent ici.</p></div>
