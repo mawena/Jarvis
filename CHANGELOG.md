@@ -6,6 +6,12 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.11.0] - 2026-12-25
+
+### Ajouté
+- **Brief du matin** : « fais-moi le brief » donne les rendez-vous et rappels du jour, les courriels non lus des dernières 24 h (lettres d'information comptées à part), les sessions Claude finies dans la nuit et celles qui attendent une réponse.
+- Annonce chaque matin à 7 h 30, heure réglable ou à couper dans « Comptes » ou à la voix. Elle ne contient que des nombres, une heure et des noms de sessions : jamais le texte d'un courriel ou d'un rendez-vous.
+
 ## [0.10.0] - 2026-12-25
 
 ### Ajouté

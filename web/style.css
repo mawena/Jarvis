@@ -65,6 +65,11 @@ dialog form h3 + .info { margin: 0; }
 #liste-comptes li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 #liste-comptes div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #liste-comptes small { display: block; color: var(--muted); }
+#reglage-brief { display: grid; gap: 8px; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+#reglage-brief .rang { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#reglage-brief .case { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+#reglage-brief input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--fg); }
+#reglage-brief input[type=time] { width: auto; flex: none; font-size: 16px; }
 .ajouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
 .ajouts form { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .ajouts label { display: grid; gap: 4px; font-size: 13.5px; }
