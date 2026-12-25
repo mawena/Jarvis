@@ -27,3 +27,7 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 - [x] Multimédia : lecteurs des appareils, radios, recherche de musique
 - [x] La page entière dans l'onglet Jarvis de CCS
 - [ ] Essai réel : musique du Pixel pilotée à la voix (Charles : appli CCS 2.29.0, accès aux notifications)
+
+## Brief du matin (0.11.0) (en cours)
+- [x] Brief à la demande et annonce à heure réglable : rendez-vous, rappels, courriels à lire, sessions de la nuit
+- [ ] Premier brief réel, agenda et boîte mail reliés (Charles)

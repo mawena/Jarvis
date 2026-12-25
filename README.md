@@ -14,6 +14,8 @@ sessions Claude Code de [CCS](https://ccs.mawena.cloud). Aucune machine puissant
 - « Rappelle-moi de … dans dix minutes », « réveille-moi demain à 7 heures », « tous les jours à … ».
 - Une annonce est affichée partout, dite par un seul appareil. Sur une page web, il faut avoir
   parlé à Jarvis une fois depuis son ouverture (règle des navigateurs pour le son).
+- « Fais-moi le brief » : rendez-vous et rappels du jour, courriels à lire, sessions finies dans la nuit. Jarvis
+  l'annonce aussi chaque matin (7 h 30, réglable dans **Comptes**), avec des nombres seulement.
 - « Lis-moi mes courriels non lus », « qu'est-ce que Awa m'a écrit ? », « qu'ai-je demain ? » : lecture
   seule, une fois la boîte ou l'agenda relié (bouton **Comptes**).
 - « Qu'est-ce qui attend une réponse ? », « réponds PostgreSQL à Navi », « interromps CCS », « que fait le
@@ -82,7 +84,7 @@ puis révoquer le mot de passe d'application ou réinitialiser l'adresse secrèt
 Données : `~/.local/share/jarvis/` (`memoire.json`, `rappels.json`, `comptes.json`, `suivi.json`).
 
 ## Structure
-- `jarvis/` : serveur (jetons, outils, mémoire, rappels, courriels, agenda, code, médias, passerelle CCS, suivi des travaux, annonces) ; `web/` : interface ; `deploiement/` ; `tests/`
+- `jarvis/` : serveur (jetons, outils, mémoire, rappels, courriels, agenda, code, médias, passerelle CCS, suivi des travaux, annonces, brief du matin) ; `web/` : interface ; `deploiement/` ; `tests/`
 - Tests : `python3 -m unittest tests.test_jarvis`
 - L'ancien Jarvis (Rust, cerveau sur PC) : tag `archive/jarvis-rust`.
 

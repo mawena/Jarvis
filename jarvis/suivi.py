@@ -13,6 +13,7 @@ MODES = ("rien", "attentes", "tout")
 DEPART = 20            # une session tout juste ouverte peut paraître inactive
 ABSENCE = 60           # machine injoignable un instant : la session n'est pas finie pour autant
 ABANDON = 12 * 3600
+NUIT = 36 * 3600       # fins de travaux gardées pour le brief du matin
 LONG = 60              # en mode « tout », un tour plus court ne mérite pas une annonce
 
 
@@ -28,18 +29,35 @@ def demande_dite(demandes):
 
 
 class Suivi:
-    def __init__(self, annonces, chemin=None, appeler=ccs.appeler, horloge=time.monotonic):
-        self.annonces, self.appeler, self.horloge = annonces, appeler, horloge
+    def __init__(self, annonces, chemin=None, appeler=ccs.appeler, horloge=time.monotonic, heure=time.time):
+        self.annonces, self.appeler, self.horloge, self.heure = annonces, appeler, horloge, heure
         self.chemin = Path(chemin).expanduser() if chemin else None
-        mode = fichier.lire(self.chemin, {}).get("mode") if self.chemin else None
+        garde = fichier.lire(self.chemin, {}) if self.chemin else {}
+        mode, terminees = garde.get("mode"), garde.get("terminees")
+        self.terminees = [x for x in terminees if isinstance(x, dict) and isinstance(x.get("a"), (int, float))
+                          and isinstance(x.get("nom"), str)] if isinstance(terminees, list) else []
         self.mode = mode if mode in MODES else "attentes"
         self.travaux = {}          # identifiant → {"nom", "machine", "debut", "actif", "vu"}
         self.vues = {}             # identifiant → {"etat", "depuis"}
 
     def regler(self, mode):
         self.mode = mode
+        self._garder()
+
+    def _garder(self):
         if self.chemin:
-            fichier.ecrire(self.chemin, {"mode": mode})
+            fichier.ecrire(self.chemin, {"mode": self.mode, "terminees": self.terminees})
+
+    def _finie(self, nom):
+        t = self.heure()
+        self.terminees = [x for x in self.terminees if x["nom"] != nom and x["a"] > t - NUIT][-50:]
+        self.terminees.append({"nom": nom, "a": t})
+        self._garder()
+
+    def finies(self, depuis):
+        """Noms des sessions dont un travail long a fini après `depuis` et qui n'ont pas repris."""
+        actives = {v["nom"] for v in self.vues.values() if v["etat"] == "working"}
+        return [x["nom"] for x in self.terminees if x["a"] >= depuis and x["nom"] not in actives]
 
     def suivre(self, chat_id, nom, machine=None):
         t = self.horloge()
@@ -61,7 +79,9 @@ class Suivi:
             avant = self.vues.get(s["id"])
             travail = self.travaux.get(s["id"])
             if avant is None or avant["etat"] != etat:
-                self.vues[s["id"]] = {"etat": etat, "depuis": t}
+                self.vues[s["id"]] = {"etat": etat, "depuis": t, "nom": s["nom"]}
+                if avant and etat == "idle" and avant["etat"] == "working" and t - avant["depuis"] >= LONG:
+                    self._finie(s["nom"])
             if travail:
                 travail["vu"] = t
             if etat == "waiting":

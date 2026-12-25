@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from . import ccs, courriel, depots, fichier, media
 from .agenda import MAX as MAX_EVENEMENTS
 from .agenda import Agenda, AgendaErreur
+from .brief import Brief, BriefErreur, tous
 from .comptes import CompteErreur
 from .courriel import CourrielErreur
 from .erreurs import ActionErreur
@@ -73,6 +74,10 @@ DECLARATIONS = [
         {"id": "identifiant donné par lister_courriels"}, ("id",)),
     _fn("lire_agenda", "Rendez-vous de l'agenda entre deux dates incluses (aujourd'hui par défaut).",
         {"du": "AAAA-MM-JJ", "au": "AAAA-MM-JJ, 31 jours au plus après du"}),
+    _fn("brief", "Brief du matin : rendez-vous et rappels du jour, courriels à lire, sessions Claude finies "
+        "dans la nuit ou qui attendent une réponse."),
+    _fn("regler_brief", "Heure de l'annonce du brief chaque matin, ou l'arrêter.",
+        {"heure": "HH:MM", "actif": "oui ou non"}),
     _fn("arreter_session", "Arrête une session Claude Code. L'utilisateur confirme à l'écran.",
         CIBLE, ("session",)),
     _fn("arreter_sous_agent", "Arrête un sous-agent. L'utilisateur confirme à l'écran.",
@@ -180,10 +185,12 @@ class Outils(Projets, Sessions, media.Medias):
 
     def __init__(self, memoire, appeler=ccs.appeler, horloge=time.monotonic, rappels=None,
                  suivi=None, comptes=None, agenda=None, fuseau="Africa/Lome",
-                 passerelle=None):
+                 passerelle=None, brief=None):
         self.memoire, self.appeler, self.horloge = memoire, appeler, horloge
         self.rappels, self.suivi = rappels, suivi
         self.comptes, self.agenda = comptes, agenda or Agenda()
+        self.brief = brief or Brief(comptes=comptes, agenda=self.agenda, suivi=suivi, fuseau=fuseau,
+                                    passerelle=passerelle, rappels=rappels)
         self.passerelle, self.depots = passerelle, depots.Cache(appeler)
         self.fuseau = ZoneInfo(fuseau)
         self.attente = {}  # identifiant → (échéance, action à lancer)
@@ -214,7 +221,8 @@ class Outils(Projets, Sessions, media.Medias):
             return await getattr(self, "_" + nom)(args)
         except KeyError as e:
             return {"reponse": {"erreur": f"Il manque « {e.args[0]} »."}}
-        except (ccs.CcsErreur, ActionErreur, RappelErreur, CompteErreur, CourrielErreur, AgendaErreur) as e:
+        except (ccs.CcsErreur, ActionErreur, RappelErreur, CompteErreur, CourrielErreur, AgendaErreur,
+                BriefErreur) as e:
             return {"reponse": {"erreur": str(e)}}
 
     async def confirmer(self, ident, accepte):
@@ -323,15 +331,7 @@ class Outils(Projets, Sessions, media.Medias):
             raise CompteErreur(f"{manque} : à ajouter sur jarvis.mawena.cloud, bouton Comptes.")
         return trouves
 
-    @staticmethod
-    async def _tous(taches):
-        """Résultats et erreurs : une boîte en panne n'empêche pas de lire les autres."""
-        r = await asyncio.gather(*taches, return_exceptions=True)
-        for x in r:
-            if isinstance(x, BaseException) and not isinstance(x, (CourrielErreur, AgendaErreur)):
-                raise x
-        return ([x for x in r if not isinstance(x, BaseException)],
-                [str(x) for x in r if isinstance(x, BaseException)])
+    _tous = staticmethod(tous)
 
     async def _lister_courriels(self, a):
         boites = self._relies("courriel", "Aucune boîte reliée")
@@ -379,6 +379,16 @@ class Outils(Projets, Sessions, media.Medias):
         return {"reponse": {"du": str(du), "au": str(au), "agendas": [c["nom"] for c in agendas],
                             "total": len(tout), "evenements": tout[:MAX_EVENEMENTS],
                             "erreurs": erreurs}}
+
+    async def _brief(self, _a):
+        if self.brief.externe:
+            self._se_mefier()
+        return {"reponse": await self.brief.rassembler()}
+
+    async def _regler_brief(self, a):
+        actif = a.get("actif", "").lower()
+        return {"reponse": self.brief.regler(
+            actif in ("oui", "true", "1") if actif else True if "heure" in a else None, a.get("heure"))}
 
     async def _arreter_session(self, a):
         params = self._cible(a)

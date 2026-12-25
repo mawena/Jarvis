@@ -6,6 +6,7 @@ import email.policy
 import imaplib
 import re
 import ssl
+import time
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
@@ -84,6 +85,37 @@ def lister(compte, recherche="", non_lus=False, jours=30, n=10):
                              "lu": b"\\Seen" in meta})
     messages.sort(key=lambda x: int(x["id"].rpartition("-")[2]), reverse=True)
     return {"total": len(uids), "messages": messages}
+
+
+def _de_liste(msg):
+    """Lettre d'information ou envoi en nombre, d'après les en-têtes prévus pour ça."""
+    return bool(msg["List-Unsubscribe"]) or _entete(msg, "Precedence").lower() in ("bulk", "list", "junk")
+
+
+def recents(compte, depuis, n=60):
+    """Non lus reçus après `depuis` : ceux écrits à la personne, et le nombre d'envois en nombre."""
+    with boite(compte) as m:
+        # un jour de marge : SINCE ne connaît que la date, à l'heure du serveur
+        jours = (dt.date.today() - depuis.date()).days + 1
+        _, data = m.uid("SEARCH", "SINCE", _depuis(jours), "UNSEEN")
+        uids = (data[0] or b"").split()[-n:]
+        if not uids:
+            return {"total": 0, "listes": 0, "messages": []}
+        _, data = m.uid("FETCH", b",".join(uids).decode(), "(UID INTERNALDATE BODY.PEEK[HEADER.FIELDS "
+                        "(FROM SUBJECT LIST-UNSUBSCRIBE PRECEDENCE)])")
+    messages, listes = [], 0
+    for meta, brut in _reponses(data):
+        uid, recu = re.search(rb"UID (\d+)", meta), imaplib.Internaldate2tuple(meta)
+        if not uid or (recu and time.mktime(recu) < depuis.timestamp()):
+            continue
+        msg = email.message_from_bytes(brut, policy=email.policy.default)
+        if _de_liste(msg):
+            listes += 1
+        else:
+            messages.append({"id": f"{compte['id']}-{uid[1].decode()}", "de": _entete(msg, "From")[:120],
+                             "sujet": _entete(msg, "Subject")[:200]})
+    messages.sort(key=lambda x: int(x["id"].rpartition("-")[2]), reverse=True)
+    return {"total": len(messages), "listes": listes, "messages": messages}
 
 
 class _Texte(HTMLParser):

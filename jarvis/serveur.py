@@ -15,6 +15,7 @@ from aiohttp import web
 from . import __version__, ccs, config, courriel, gemini
 from .agenda import AgendaErreur, telecharger
 from .annonces import Annonces
+from .brief import Brief, BriefErreur
 from .comptes import CompteErreur, Comptes
 from .courriel import CourrielErreur
 from .outils import DECLARATIONS, Memoire, Outils
@@ -99,11 +100,14 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     suivi = Suivi(annonces, cfg["suivi"])
     passerelle = passerelle or Passerelle(suivi)
     comptes = Comptes(cfg["comptes"])
+    brief = Brief(cfg["brief"], comptes, suivi=suivi, passerelle=passerelle, rappels=rappels,
+                  annonces=annonces, fuseau=cfg["fuseau"])
     outils = outils or Outils(memoire, rappels=rappels, suivi=suivi, comptes=comptes,
-                              fuseau=cfg["fuseau"], passerelle=passerelle)
+                              agenda=brief.agenda, fuseau=cfg["fuseau"], passerelle=passerelle, brief=brief)
 
     async def fond(_app):
-        taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(passerelle.tourner())]
+        taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(passerelle.tourner()),
+                  asyncio.create_task(brief.tourner())]
         yield
         for t in taches:
             t.cancel()
@@ -184,6 +188,14 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
         comptes.retirer(str((await _corps(request)).get("id", "")))
         return web.json_response({"comptes": comptes.vue()})
 
+    async def regler_brief(request):
+        """Sans réglage dans la demande : l'état actuel."""
+        d = await _corps(request)
+        try:
+            return web.json_response(brief.regler(d.get("actif"), d.get("heure")) if d else brief.vue())
+        except BriefErreur as e:
+            return web.json_response({"erreur": str(e)}, status=400)
+
     async def accueil(_request):
         return web.FileResponse(WEB / "index.html")
 
@@ -198,6 +210,7 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     app.router.add_post("/api/comptes", lister_comptes)
     app.router.add_post("/api/comptes/ajouter", ajouter_compte)
     app.router.add_post("/api/comptes/retirer", retirer_compte)
+    app.router.add_post("/api/brief", regler_brief)
     app.router.add_get("/", accueil)
     app.router.add_static("/", WEB)
     app.cleanup_ctx.append(fond)
