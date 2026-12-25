@@ -18,6 +18,7 @@ from .annonces import Annonces
 from .brief import Brief, BriefErreur
 from .comptes import CompteErreur, Comptes
 from .courriel import CourrielErreur
+from .machines import Machines
 from .outils import DECLARATIONS, Memoire, Outils
 from .passerelle import Passerelle
 from .rappels import Rappels
@@ -93,21 +94,23 @@ async def diffuser(annonce):
         logging.warning("annonce non diffusée : %s", e)
 
 
-def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passerelle=None):
+def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passerelle=None, machines=None):
     memoire = Memoire(cfg["memoire"])
     annonces = Annonces(diffuser)
     rappels = Rappels(cfg["rappels"], annonces, cfg["fuseau"])
     suivi = Suivi(annonces, cfg["suivi"])
     passerelle = passerelle or Passerelle(suivi)
+    machines = machines or Machines(lambda: passerelle.reseau.get("machines") or ())
     comptes = Comptes(cfg["comptes"])
     brief = Brief(cfg["brief"], comptes, suivi=suivi, passerelle=passerelle, rappels=rappels,
                   annonces=annonces, fuseau=cfg["fuseau"])
     outils = outils or Outils(memoire, rappels=rappels, suivi=suivi, comptes=comptes,
-                              agenda=brief.agenda, fuseau=cfg["fuseau"], passerelle=passerelle, brief=brief)
+                              agenda=brief.agenda, fuseau=cfg["fuseau"], passerelle=passerelle, brief=brief,
+                              machines=machines)
 
     async def fond(_app):
         taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(passerelle.tourner()),
-                  asyncio.create_task(brief.tourner())]
+                  asyncio.create_task(brief.tourner()), asyncio.create_task(machines.tourner())]
         yield
         for t in taches:
             t.cancel()
@@ -146,6 +149,9 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     async def sessions(request):
         v = (await _corps(request)).get("v")
         return web.json_response(await passerelle.apres(v))
+
+    async def suivre_machines(request):
+        return web.json_response(await machines.apres((await _corps(request)).get("v")))
 
     async def piloter(request):
         """Boutons du panneau des sessions : un geste de l'utilisateur, jamais un choix du modèle."""
@@ -206,6 +212,7 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     app.router.add_post("/api/annonces", suite)
     app.router.add_post("/api/prendre", prendre)
     app.router.add_post("/api/sessions", sessions)
+    app.router.add_post("/api/machines", suivre_machines)
     app.router.add_post("/api/piloter", piloter)
     app.router.add_post("/api/comptes", lister_comptes)
     app.router.add_post("/api/comptes/ajouter", ajouter_compte)
