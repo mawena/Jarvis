@@ -6,6 +6,15 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.12.0] - 2026-12-25
+
+### Ajouté
+- **Machines du réseau maillé en direct** : panneau « Machines » (en ligne ou non, liaison, dernière présence, charge), relu toutes les 2 secondes quand il est à l'écran.
+- « Quelles machines sont en ligne ? » : Jarvis lit l'état au moment de la question. Les adresses ne sont pas envoyées au modèle.
+
+### Corrigé
+- `etat_du_reseau` ne donnait pas les machines au modèle, seulement les sessions.
+
 ## [0.11.0] - 2026-12-25
 
 ### Ajouté

@@ -3,6 +3,7 @@ import datetime as dt
 import email
 import email.message
 import email.policy
+import json
 import subprocess
 import tempfile
 import time
@@ -13,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from jarvis import ccs, config, courriel, gemini, media, serveur
+from jarvis import ccs, config, courriel, gemini, machines, media, serveur
 from jarvis.agenda import Agenda, evenements
 from jarvis.annonces import Annonces
 from jarvis.brief import Brief, BriefErreur
@@ -665,6 +666,75 @@ class LectureTest(unittest.IsolatedAsyncioTestCase):
         msg.set_content("\n")
         msg.add_alternative("<p>Coucou</p>", subtype="html")
         self.assertEqual(courriel.texte(msg), "Coucou")
+
+
+MAILLE = {"BackendState": "Running",
+          "Self": {"DNSName": "vps.mesh.x.", "OS": "linux", "TailscaleIPs": ["100.64.0.1"]},
+          "Peer": {"a": {"DNSName": "tel.mesh.x.", "OS": "iOS", "Online": False, "TailscaleIPs": ["100.64.0.4"],
+                         "LastSeen": "2026-12-25T10:00:00.055773706+01:00"},
+                   "b": {"DNSName": "pc.mesh.x.", "OS": "linux", "Online": True, "Active": True,
+                         "TailscaleIPs": ["fd7a::8", "100.64.0.8"], "CurAddr": "102.64.1.2:59186",
+                         "Relay": "par", "LastSeen": "0001-01-01T00:00:00Z"}}}
+
+
+class MachinesTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.etat = json.loads(json.dumps(MAILLE))
+        self.connues = [{"id": "pc", "name": "Salon", "reachable": True, "cores": 4, "load": 1.0,
+                         "mem_used": 1, "mem_total": 4},
+                        {"id": "tel", "reachable": True, "cores": 4, "load": 4, "mem_used": 1, "mem_total": 4},
+                        {"id": "ancien", "online": True}]
+
+        async def lire():
+            if self.etat is None:
+                raise machines.MachinesErreur("arrêté")
+            return self.etat
+        self.m = machines.Machines(lambda: self.connues, lire, periode=0.02)
+
+    async def test_vue_et_resume(self):
+        liste = await self.m.relire()
+        self.assertEqual([x["nom"] for x in liste], ["vps", "pc", "tel"])      # jamais « ancien » : hors du réseau
+        pc, tel = liste[1:]
+        self.assertEqual((pc["liaison"], pc["adresse"], pc["vu"], pc["charge"]),
+                         ("directe", "100.64.0.8", None, {"processeur": 25, "memoire": 25}))
+        self.assertEqual((tel["type"], tel["en_ligne"], tel["charge"]), ("iPhone", False, {}))
+        r = machines.resume(liste, heure=lambda: tel["vu"] + 7300)
+        self.assertEqual((r[2]["etat"], r[2]["derniere_vue"]), ("hors ligne", "il y a 2 heures"))
+        self.assertNotIn("100.64", json.dumps(r))
+
+    def test_liaison(self):
+        for adresse, dit in (("192.168.1.5:41641", "réseau local"), ("[2a02::1]:41641", "directe"), ("", "par relais")):
+            self.assertEqual(machines._liaison({"Active": True, "CurAddr": adresse, "Relay": "par"}), dit)
+        self.assertEqual(machines._liaison({"Relay": "par"}), "")
+
+    async def test_une_machine_part_la_page_le_sait(self):
+        boucle = asyncio.create_task(self.m.tourner())
+        e = await self.m.apres(-1, 2)
+        attente = asyncio.create_task(self.m.apres(e["v"], 2))
+        await asyncio.sleep(0.05)
+        self.etat["Peer"]["b"]["Online"] = False
+        # la charge de ce serveur bouge aussi : attendre la version où le PC est parti
+        while (e := await attente)["machines"][1]["en_ligne"] and e["machines"][1]["nom"] == "pc":
+            attente = asyncio.create_task(self.m.apres(e["v"], 2))
+        self.assertFalse(next(x for x in e["machines"] if x["nom"] == "pc")["en_ligne"])
+        self.etat = None
+        self.assertEqual(await self.m.relire(), [])                            # panne : rien de périmé
+        self.assertEqual(self.m.panne, "arrêté")
+        boucle.cancel()
+
+    async def test_page_fermee_rien_n_est_lu(self):
+        boucle = asyncio.create_task(self.m.tourner())
+        await asyncio.sleep(0.1)
+        self.assertEqual(self.m.version, 0)
+        boucle.cancel()
+
+    async def test_outil_meme_si_ccs_est_en_panne(self):
+        async def pont(_methode, **_p):
+            raise ccs.CcsErreur("Pont CCS injoignable.")
+        with tempfile.TemporaryDirectory() as d:
+            o = Outils(Memoire(d + "/m.json"), appeler=pont, machines=self.m)
+            r = (await o.executer("etat_du_reseau", {}))["reponse"]
+        self.assertEqual(([x["nom"] for x in r["machines"]], r["erreurs"]), (["vps", "pc", "tel"], ["Pont CCS injoignable."]))
 
 
 if __name__ == "__main__":
