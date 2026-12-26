@@ -6,6 +6,13 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.14.2] - 2026-12-26
+
+### Corrigé
+- **Jarvis muet (« You exceeded your current quota »)** : le quota gratuit de la recherche Google, une fois vide, coupait toute la conversation. La recherche est maintenant un outil à part, avec une voie de secours ; si elle échoue, Jarvis continue de parler.
+- Modèles de secours : `gemini-3.8-live`, puis `gemini-2.5-flash-native-audio-latest`.
+- Le message affiché quand le quota de la voix est vide est en français.
+
 ## [0.14.1] - 2026-12-26
 
 ### Ajouté

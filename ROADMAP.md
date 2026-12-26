@@ -47,4 +47,5 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 - [x] Reprise d'un projet, routines, Market à la voix
 - [x] Mémoire, rappels et routines à relire et effacer ; photo ou écran montré à Jarvis
 - [x] « Merci » ou « arrête de m'écouter » : retour en veille jusqu'à « Hey Jarvis » (0.14.1)
-- [ ] Essai réel à la voix, photo comprise, avec `gemini-4-live` (son quota était épuisé le 26/12/2026)
+- [x] Recherche internet séparée de la conversation : son quota vide ne rend plus Jarvis muet (0.14.2)
+- [ ] Essai réel à la voix, photo comprise, avec `gemini-4-live`
