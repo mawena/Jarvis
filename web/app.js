@@ -4,6 +4,7 @@ import { api } from "./api.js";
 import { baisser, jouer, obeir } from "./media.js";
 import { base64, ouvrir } from "./live.js";
 import { brancher } from "./image.js";
+import { conge } from "./conge.js";
 
 const $ = (id) => document.getElementById(id);
 const TEXTES = {
@@ -17,7 +18,7 @@ const TEXTES = {
 };
 
 const audio = new Audio16(surBloc);
-const eveil = new Eveil(() => { if (annonce) terminer(); audio.bip(); demarrer(); });
+const eveil = new Eveil(() => { if (annonce || adieu) terminer(); audio.bip(); demarrer(); });
 let lien = null;          // connexion Live prête
 let generation = 0;       // change à chaque fin : les réponses d'une conversation close sont ignorées
 let enCours = false;      // conversation demandée (connexion comprise)
@@ -27,6 +28,9 @@ let poignee = null, poigneeA = 0;
 let bulles = {};
 let annonce = null;       // Jarvis parle de lui-même : le micro ne part pas, aucun outil n'agit
 const aDire = [];
+let dit = "";             // phrase en cours de l'utilisateur
+let adieu = 0;            // congé reçu (heure) : le micro n'est plus écouté, Jarvis finit sa phrase puis se met en veille
+let eveilPrete = false;   // « Hey Jarvis » écouté à la suite d'un congé, sans que la case ait été cochée
 let avance = null;        // jeton préparé pendant la veille : la connexion part aussitôt
 const AGE_MAX = 9 * 60e3; // le serveur accorde 10 minutes pour l'ouvrir
 
@@ -81,7 +85,7 @@ function surBloc(pcm) {
   let s = 0;
   for (const v of pcm) s += v * v;
   niveau = Math.min(1, Math.sqrt(s / pcm.length) / 6000);
-  if (!enCours || annonce) { if ($("eveil").checked) eveil.ajouter(pcm); return; }
+  if (!enCours || annonce || adieu) { if ($("eveil").checked) eveil.ajouter(pcm); return; }
   const message = { realtimeInput: { audio: { data: base64(pcm), mimeType: "audio/pcm;rate=16000" } } };
   if (lien) lien.envoyer(message);
   else if (attente.length < 100) attente.push(message);
@@ -129,8 +133,24 @@ async function demarrer(aAnnoncer = null) {
   }
 }
 
+// « Merci », « arrête de m'écouter » : plus rien n'est pris en compte avant « Hey Jarvis ».
+function prendreConge() {
+  if (adieu || annonce) return;
+  adieu = Date.now();
+  if ($("eveil").checked) return;
+  $("eveil").checked = eveilPrete = true;      // avant la fin de la conversation : le micro reste ouvert, pour ce seul mot
+  eveil.charger().catch(() => { $("eveil").checked = eveilPrete = false; if (!enCours) { audio.fermer(); repos(); } });
+}
+
+function finDePhrase() {
+  if (dit && conge(dit)) prendreConge();
+  dit = "";
+}
+
 function terminer() {
   generation += 1;
+  adieu = 0;
+  dit = "";
   lien?.fermer();
   lien = null;
   enCours = false;
@@ -169,12 +189,14 @@ function transcrire(qui, texte) {
 function surMessage(m) {
   const c = m.serverContent;
   if (c) {
-    if (c.inputTranscription?.text) { transcrire("moi", c.inputTranscription.text); activite = Date.now(); }
+    if (c.inputTranscription?.text) { dit += c.inputTranscription.text; transcrire("moi", c.inputTranscription.text); activite = Date.now(); }
+    if (c.modelTurn || c.outputTranscription || c.turnComplete) finDePhrase();
     if (c.outputTranscription?.text) transcrire("jarvis", c.outputTranscription.text);
     for (const p of c.modelTurn?.parts || []) if (p.inlineData) { audio.jouer(p.inlineData.data); activite = Date.now(); }
     if (c.interrupted) audio.couper();
     if (c.turnComplete || c.interrupted) bulles = {};
     if (c.turnComplete && annonce) annonce.dite = true;
+    if (c.turnComplete && adieu) adieu = 1;               // sa phrase est finie
   }
   if (m.toolCall) for (const appel of m.toolCall.functionCalls || []) agir(appel);
   if (m.sessionResumptionUpdate?.resumable) { poignee = m.sessionResumptionUpdate.newHandle; poigneeA = Date.now(); }
@@ -182,6 +204,7 @@ function surMessage(m) {
 }
 
 async function agir({ id, name, args }) {
+  if (name === "mettre_en_veille" && !annonce) { prendreConge(); lien?.envoyer({ toolResponse: { functionResponses: [{ id, name, response: { fait: true } }] } }); return; }
   const g = generation;
   actions += 1;
   let resultat;
@@ -243,6 +266,7 @@ async function garderAllume(oui) {
 }
 
 $("eveil").addEventListener("change", async () => {
+  eveilPrete = false;
   const oui = $("eveil").checked;
   localStorage.setItem("eveil", oui ? "1" : "");
   garderAllume(oui);
@@ -294,6 +318,7 @@ setInterval(() => {
   if (!lien) { if (aDire.length && !enCours && audio.debloque) direSuite(); return prevoir(); }
   if (audio.parle || actions) activite = Date.now();
   if (annonce) { if (annonce.dite && !audio.parle) { terminer(); direSuite(); } else if (Date.now() - activite > silence) terminer(); return; }
+  if (adieu && !audio.parle && Date.now() - adieu > 5000) return terminer();
   const voulu = actions ? "action" : audio.parle ? "parle" : "ecoute";
   if (voulu !== etat) afficherEtat(voulu);
   if (Date.now() - activite > silence) terminer();
@@ -330,7 +355,10 @@ window.jarvisContexte = (d) => {
   if (s?.id !== contexte?.id) { poignee = null; if (enCours && !annonce) terminer(); }     // autre sujet : rien à reprendre
   contexte = s;
   if (d.parler === true) { if (annonce) terminer(); demarrer(); }
-  else if (d.parler === false && enCours && !annonce) terminer();
+  else if (d.parler === false && !annonce) {
+    if (eveilPrete) { $("eveil").checked = eveilPrete = false; if (!enCours) { audio.fermer(); repos(); } }
+    if (enCours) terminer();
+  }
 };
 
 // dans l'onglet Jarvis de CCS : prévenir le cadre que la page est bien là (sinon il propose un lien)
