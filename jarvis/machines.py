@@ -1,9 +1,9 @@
 """Machines du réseau maillé, en direct : qui est en ligne, par quel chemin, avec quelle charge.
 
 La source est le client `tailscale` de ce serveur (sa socket locale, quelques millisecondes) : il sait
-aussitôt qu'un appareil arrive ou part. La charge des autres PC vient de CCS (`jarvis.state`), relue
-moins souvent ; elle n'est donnée que pour une machine en ligne et jointe. Page fermée, rien ne
-tourne : l'état est lu au moment où on le demande.
+aussitôt qu'un appareil arrive ou part. La charge des autres PC vient de CCS : celle que chacun envoie
+au VPS toutes les 20 s (`network.loads`, CCS 2.35.0), sinon celle des machines de calcul (`jarvis.state`).
+Elle n'est donnée que pour une machine en ligne. Page fermée, seul le guet (`guet.py`) lit l'état.
 """
 import asyncio
 import ipaddress
@@ -14,10 +14,13 @@ from datetime import datetime
 
 import aiohttp
 
+from . import ccs
+
 log = logging.getLogger("jarvis.machines")
 SOCKET = "/run/tailscale/tailscaled.sock"
 PERIODE, REPOS = 2, 10       # secondes entre deux lectures, page ouverte ; après un échec
 PAGE = 40                    # une page ouverte redemande la suite au moins toutes les 25 s
+CHARGES = 10                 # secondes entre deux lectures des charges
 MAILLE = ipaddress.ip_network("100.64.0.0/10")
 TYPES = {"linux": "Linux", "windows": "Windows", "macos": "Mac", "ios": "iPhone", "android": "Android"}
 
@@ -53,8 +56,8 @@ def charge_locale(proc="/proc"):
         return {}
 
 
-def _charge_ccs(m):
-    if not (m.get("reachable") and m.get("cores") and m.get("mem_total")):
+def _charge(m):
+    if not (m.get("cores") and m.get("mem_total")):
         return {}
     return {"processeur": round((m.get("load") or 0) * 100 / m["cores"]),
             "memoire": round((m.get("mem_used") or 0) * 100 / m["mem_total"])}
@@ -80,7 +83,7 @@ def _liaison(n):
     return "par relais" if n.get("Relay") else ""
 
 
-def _vue(n, ici, connues):
+def _vue(n, ici, connues, charges):
     nom = (n.get("DNSName") or "").split(".")[0] or n.get("HostName") or "?"
     ccs = connues.get(nom) or {}
     en_ligne = ici or bool(n.get("Online"))
@@ -90,14 +93,15 @@ def _vue(n, ici, connues):
             "adresse": next((i for i in n.get("TailscaleIPs") or [] if ":" not in i), ""),
             "liaison": _liaison(n) if en_ligne and not ici else "",
             "vu": None if en_ligne else _vu(n.get("LastSeen")),
-            "charge": (charge_locale() if ici else _charge_ccs(ccs)) if en_ligne else {}}
+            "charge": {} if not en_ligne else charge_locale() if ici else
+            _charge(charges.get(nom) or {}) or (_charge(ccs) if ccs.get("reachable") else {})}
 
 
-def vues(etat, connues=()):
+def vues(etat, connues=(), charges=None):
     """Ce serveur d'abord, puis les machines en ligne, puis les autres (les dernières vues avant)."""
-    par_nom = {m.get("id"): m for m in connues}
-    liste = [_vue(etat["Self"], True, par_nom)] if etat.get("Self") else []
-    liste += [_vue(n, False, par_nom) for n in (etat.get("Peer") or {}).values()]
+    par_nom, charges = {m.get("id"): m for m in connues}, charges or {}
+    liste = [_vue(etat["Self"], True, par_nom, charges)] if etat.get("Self") else []
+    liste += [_vue(n, False, par_nom, charges) for n in (etat.get("Peer") or {}).values()]
     return sorted(liste, key=lambda m: (not m["ici"], not m["en_ligne"], -(m["vu"] or 0), m["nom"]))
 
 
@@ -125,16 +129,30 @@ def resume(machines, heure=time.time):
 
 
 class Machines:
-    def __init__(self, connues=lambda: (), lire=lire_tailscale, horloge=time.monotonic, periode=PERIODE):
+    def __init__(self, connues=lambda: (), lire=lire_tailscale, horloge=time.monotonic, periode=PERIODE,
+                 charges=None):
+        self.lire_charges, self.charges, self.charges_a = charges, {}, None
         self.connues, self.lire, self.horloge, self.periode = connues, lire, horloge, periode
         self.liste, self.panne, self.version = [], "", 0
         self.demandee = -PAGE
         self.reveil, self.neuf = asyncio.Event(), asyncio.Condition()
 
+    async def _relire_charges(self):
+        t = self.horloge()
+        if self.lire_charges is None or (self.charges_a is not None and t - self.charges_a < CHARGES):
+            return
+        self.charges_a = t
+        try:
+            async with asyncio.timeout(3):
+                self.charges = await self.lire_charges()
+        except (ccs.CcsErreur, TimeoutError):
+            self.charges = {}                  # CCS en panne ou trop ancien : la présence suffit
+
     async def relire(self):
         """Liste à jour ; en cas d'échec, la dernière connue n'est plus montrée comme vraie."""
+        await self._relire_charges()
         try:
-            liste, panne = vues(await self.lire(), self.connues()), ""
+            liste, panne = vues(await self.lire(), self.connues(), self.charges), ""
         except MachinesErreur as e:
             liste, panne = [], str(e)
         if (liste, panne) != (self.liste, self.panne) or not self.version:

@@ -34,3 +34,8 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 
 ## Machines en direct (0.12.0) (terminée)
 - [x] Réseau maillé lu à la source (`tailscaled`) : panneau « Machines » et réponse à la voix
+
+## Dans les chats, et guet des PC (0.13.0) (en cours)
+- [x] Panneau compact ouvert depuis un chat de CCS, au courant de la session
+- [x] Annonce d'un PC qui tombe ou revient ; charge de chaque PC
+- [ ] Essai réel à la voix depuis un chat (Charles)

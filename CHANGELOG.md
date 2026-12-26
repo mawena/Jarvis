@@ -6,6 +6,16 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.13.0] - 2026-12-26
+
+### Ajouté
+- **Ouvert depuis un chat de CCS** (2.35.0) : présentation compacte, écoute immédiate, et Jarvis sait de quelle session on parle (« dis-lui de… », « qu'est-ce qu'il a fait ? »).
+- **Annonce d'un PC qui tombe ou revient** : après 90 secondes d'absence, jamais entre 22 h et 7 h, réglable dans le panneau Machines ou à la voix. Téléphones ignorés ; `machines_muettes` pour en taire d'autres.
+- Charge de chaque PC du réseau, envoyée toutes les 20 secondes (CCS 2.35.0 sur le PC).
+
+### Corrigé
+- Si le navigateur retient le son faute de geste, Jarvis le dit au lieu de rester sur « Connexion… ».
+
 ## [0.12.0] - 2026-12-25
 
 ### Ajouté
