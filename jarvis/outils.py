@@ -49,7 +49,11 @@ DECLARATIONS = [
          "machine": "facultatif"}, ("projet", "consigne")),
     outil("lire_session", "Dernière réponse de Claude dans une session, pour la résumer à voix haute.",
         CIBLE, ("session",)),
-    outil("ecrire_session", "Envoie un message à une session Claude Code déjà ouverte (suite du "
+    outil("reactiver_session", "Réveille une session Claude Code en veille ou arrêtée ; elle garde toute sa conversation. "
+        "Avec une consigne, elle se remet aussitôt au travail.",
+        {**CIBLE, "consigne": "facultatif : ce que l'utilisateur veut qu'elle fasse ; « Continue » s'il dit de "
+         "reprendre ou continuer le travail"}, ("session",)),
+    outil("ecrire_session", "Envoie un message à une session Claude Code ouverte, même en veille : il la réveille (suite du "
         "travail, réponse à sa question). Seulement ce que l'utilisateur a demandé d'envoyer.",
         {**CIBLE, "message": "le message, en français"}, ("session", "message")),
     outil("suivre_session", "Prévient quand une session en cours aura fini ou posera une question.",
@@ -138,6 +142,7 @@ NOMS = {d["name"] for d in DECLARATIONS}
 SENSIBLES = {
     "lancer_claude": lambda a: f"Lancer Claude sur {a['projet']} ?\n\n{a['consigne']}",
     "ecrire_session": lambda a: f"Envoyer à {a['session']} ?\n\n{a['message']}",
+    "reactiver_session": lambda a: f"Réveiller {a['session']} ?\n\n{a.get('consigne', '')}".strip(),
     "travail_code": lambda a: f"Claude : {a['action']} de {a['projet']} ?\n\n{a.get('precision', '')}",
     "repondre_session": lambda a: f"Répondre à {a.get('session') or 'la session qui attend'} ?\n\n{a['reponse']}",
     "interrompre_session": lambda a: f"Interrompre {a['session']} ?",

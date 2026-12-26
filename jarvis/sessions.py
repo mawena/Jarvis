@@ -1,4 +1,5 @@
 """Outils de Jarvis sur les sessions Claude : répondre, interrompre, suivre les sous-agents."""
+from .ccs import CcsErreur
 from .erreurs import ActionErreur
 from .noms import choisir
 from .suivi import MODES, demande_dite
@@ -57,6 +58,22 @@ class Sessions:
                                message=dit.partition(":")[2].strip() or "Refusé par l'utilisateur.")
             return {"reponse": {"refuse": True, "session": s["nom"]}}
         raise ActionErreur(f"{demande_dite([d])} Réponse attendue : autoriser, ou refuser : raison.")
+
+    async def _reactiver_session(self, a):
+        if "consigne" in a:                        # écrire à une session en veille la réveille
+            r = await self._ecrire_session({**a, "message": a["consigne"]})
+            return {**r, "reponse": {"reveillee": True, "au_travail": True, "session": r["reponse"]["session"]}}
+        try:
+            r = await self.appeler("jarvis.wake", **self._cible(a))
+        except CcsErreur as e:
+            if "Méthode inconnue" in str(e):
+                raise ActionErreur("CCS est trop ancien sur cette machine pour un réveil sans consigne : demande à "
+                                   "l'utilisateur quoi faire faire à la session, puis rappelle avec la consigne.") from None
+            raise
+        if r.get("awake"):
+            return {"reponse": {"deja_reveillee": True, "session": r["name"], "etat": r.get("state_label", "")}}
+        return {"reponse": {"reveillee": True, "session": r["name"], "note": "Elle attend une consigne."},
+                "carte": {"titre": f"{r['name']} est réveillée", "texte": "Prête : dis-moi ce qu'elle doit faire."}}
 
     async def _interrompre_session(self, a):
         r = await self.appeler("jarvis.interrupt", **self._cible(a))
