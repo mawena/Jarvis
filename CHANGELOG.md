@@ -6,6 +6,14 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.15.0] - 2026-12-26
+
+### Ajouté
+- **« Réactive la session Canapé »** : Jarvis réveille une session en veille ou arrêtée, avec ou sans consigne (« et dis-lui de continuer »). Demande CCS 2.41.0 sur la machine pour un réveil sans consigne.
+
+### Corrigé
+- Jarvis ne répond plus qu'une session en veille ne peut pas être réactivée ; il sait aussi qu'un message la réveille.
+
 ## [0.14.3] - 2026-12-26
 
 ### Corrigé
