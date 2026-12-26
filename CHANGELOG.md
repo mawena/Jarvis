@@ -6,6 +6,12 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.15.1] - 2026-12-26
+
+### Corrigé
+- **« Hey Jarvis » marche après une mise en veille à la main** : toucher le cercle coupait le micro si la case n'était pas cochée (panneau des chats). Le cercle et un long silence mettent maintenant en veille, comme « merci ». Fermer le panneau ou décocher la case coupe le micro.
+- Micro perdu (appel, casque débranché, onglet suspendu) : Jarvis le reprend seul au lieu de se dire en veille sans rien entendre.
+
 ## [0.15.0] - 2026-12-26
 
 ### Ajouté

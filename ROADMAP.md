@@ -50,4 +50,5 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 - [x] Recherche internet séparée de la conversation : son quota vide ne rend plus Jarvis muet (0.14.2)
 - [x] Musique et vidéo des PC : lecteurs annoncés d'office, « suivant » impossible dit clairement (0.14.3, CCS 2.40.0)
 - [x] Réveil d'une session en veille ou arrêtée, avec ou sans consigne (0.15.0, CCS 2.41.0)
+- [x] « Hey Jarvis » entendu après une mise en veille par le cercle ou le silence, micro perdu repris (0.15.1)
 - [ ] Essai réel à la voix, photo comprise, avec `gemini-4-live`

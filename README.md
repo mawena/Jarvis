@@ -23,7 +23,7 @@ sessions Claude Code de [CCS](https://ccs.mawena.cloud). Aucune machine puissant
 - « Quels projets ont du code à pousser ? », « mesure le projet Eye », « où en est GitHub pour CCS ? », « fais une
   revue de Jarvis », « chaque lundi à 7 heures, audit de sécurité de Portier ».
 - « Mets la radio FIP », « mets en pause », « suivant », « baisse le son du téléphone ».
-- « Merci », « au revoir » ou « arrête de m'écouter » : il n'écoute plus que « Hey Jarvis », même si la case n'était pas cochée.
+- « Merci », « au revoir », « arrête de m'écouter », toucher le cercle ou un long silence : il n'écoute plus que « Hey Jarvis », même si la case n'était pas cochée.
 - « Pourquoi ce PC ne répond pas ? » : Jarvis teste le réseau, SSH puis CCS, dit la cause et affiche la commande.
 - « Où en était CCS ? » : feuille de route, derniers commits, fin de la dernière session.
 - « Cette nuit, lance les tests de Jarvis, puis prépare la version » : gardé dans la file de CCS, avec les droits que tu

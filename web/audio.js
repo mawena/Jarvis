@@ -15,6 +15,7 @@ export class Audio16 {
       this.sortie.fftSize = 256;
       this.sortie.connect(ctx.destination);
       this.ctx = ctx;
+      ctx.addEventListener("statechange", () => this.reprendre());
     }
     // cadre ouvert depuis CCS : sans geste dans cette page, le navigateur peut ne jamais répondre
     await Promise.race([this.ctx.resume(), new Promise((f) => setTimeout(f, 2000))]);
@@ -32,6 +33,7 @@ export class Audio16 {
     this.source = this.ctx.createMediaStreamSource(flux);
     this.source.connect(this.noeud);
     this.flux = flux;
+    flux.getAudioTracks()[0].onended = () => { if (this.flux === flux) { this.fermer(); this.surPerte?.(); } };
   }
 
   fermer() {
@@ -43,6 +45,9 @@ export class Audio16 {
     this.ctx.suspend();
     this.flux = this.source = this.noeud = null;
   }
+
+  // Le navigateur a pu suspendre le son (appel, autre onglet) sans fermer le micro.
+  reprendre() { if (this.flux && this.ctx.state !== "running") this.ctx.resume().catch(() => {}); }
 
   get debloque() { return Boolean(this.ctx); }
 
