@@ -38,6 +38,9 @@ main > section + section { border-left: 1px solid var(--line); }
 #fil li.note, .vide { color: var(--muted); font-size: 13.5px; padding: 0; }
 #fil li.note { padding: 0 4px; }
 #saisie { display: flex; gap: 8px; }
+.montrer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.montrer small { color: var(--muted); }
+#fil li canvas { display: block; max-width: 100%; max-height: 180px; border-radius: 6px; }
 input:not([type="checkbox"]) { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; }
 button, .carte a { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; cursor: pointer; }
 button:disabled { opacity: .45; cursor: default; }
@@ -57,20 +60,20 @@ dialog h2 { margin: 0; }
 dialog h3 { margin: 0; font-size: 15px; }
 dialog form h3 + .info { margin: 0; }
 .tete { display: flex; align-items: center; justify-content: space-between; }
-.info, #etat-comptes { color: var(--muted); font-size: 13.5px; }
+.info, #etat-comptes, #etat-souvenirs { color: var(--muted); font-size: 13.5px; }
 .info a { color: var(--fg); }
-#etat-comptes:empty { display: none; }
-#etat-comptes.rate { color: var(--erreur); }
-#liste-comptes { list-style: none; margin: 0 0 16px; padding: 0; }
-#liste-comptes li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-#liste-comptes div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-#liste-comptes small { display: block; color: var(--muted); }
-#reglage-brief { display: grid; gap: 8px; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-#reglage-brief .rang { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-#reglage-brief .case { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+#etat-comptes:empty, #etat-souvenirs:empty { display: none; }
+#etat-comptes.rate, #etat-souvenirs.rate { color: var(--erreur); }
+#liste-comptes, .garde { list-style: none; margin: 0 0 16px; padding: 0; }
+#liste-comptes li, .garde li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+#liste-comptes div, .garde div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#liste-comptes small, .garde small { display: block; color: var(--muted); }
+.reglage { display: grid; gap: 8px; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.reglage .rang { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.reglage .case { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 #machines-annoncer { width: 18px; height: 18px; accent-color: var(--fg); }
-#reglage-brief input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--fg); }
-#reglage-brief input[type=time] { width: auto; flex: none; font-size: 16px; }
+.reglage input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--fg); }
+.reglage input[type=time] { width: auto; flex: none; font-size: 16px; }
 .ajouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
 .ajouts form { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .ajouts label { display: grid; gap: 4px; font-size: 13.5px; }
@@ -120,7 +123,9 @@ select { min-height: 44px; padding: 0 8px; border-radius: 8px; border: 1px solid
 @media (max-width: 899px) {
   .ajouts input { font-size: 16px; }
   body { height: auto; min-height: 100dvh; }
-  header { flex-wrap: wrap; gap: 4px 12px; padding: 8px 16px; }
+  header { flex-wrap: wrap; gap: 4px 8px; padding: 8px 16px; }
+  header button { padding: 0 12px; }
+  #etat { white-space: nowrap; overflow: hidden; }
   .bascule { width: 100%; order: 1; }
   main { display: block; }
   main > section { padding: 16px; overflow: visible; }
@@ -131,7 +136,7 @@ select { min-height: 44px; padding: 0 8px; border-radius: 8px; border: 1px solid
 /* panneau ouvert depuis un chat de CCS : l'écoute, le fil et la saisie, rien d'autre */
 .compact body { height: 100dvh; min-height: 0; }
 .compact header { padding: 4px 12px; border: 0; }
-.compact .bascule, .compact #ouvrir-comptes, .compact #aide, .compact #panneau-sessions, .compact #panneau-machines, .compact .cartes > h2, .compact .cartes .vide, .compact #fil .vide { display: none; }
+.compact .bascule, .compact #ouvrir-comptes, .compact #ouvrir-souvenirs, .compact .montrer small, .compact #aide, .compact #panneau-sessions, .compact #panneau-machines, .compact .cartes > h2, .compact .cartes .vide, .compact #fil .vide { display: none; }
 .compact main { display: flex; flex-direction: column; }
 .compact main > section { padding: 0 12px; }
 .compact main > section + section { border: 0; }

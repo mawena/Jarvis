@@ -39,3 +39,11 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 - [x] Panneau compact ouvert depuis un chat de CCS, au courant de la session
 - [x] Annonce d'un PC qui tombe ou revient ; charge de chaque PC
 - [ ] Essai réel à la voix depuis un chat (Charles)
+
+## Tout Jarvis (0.14.0) (en cours)
+- [x] Dépannage d'un PC : réseau, SSH, CCS, cause et commande
+- [x] Veille : sites, certificats, disque, quota de Claude ; changement de compte
+- [x] File de nuit, bilan du soir, travaux planifiés dans le brief
+- [x] Reprise d'un projet, routines, Market à la voix
+- [x] Mémoire, rappels et routines à relire et effacer ; photo ou écran montré à Jarvis
+- [ ] Essai réel à la voix, photo comprise, avec `gemini-4-live` (son quota était épuisé le 26/12/2026)

@@ -78,6 +78,10 @@ class Rappels:
             self._garder()
         return [self.vue(r) for r in ote]
 
+    def retirer(self, ident):
+        self.liste = [r for r in self.liste if r["id"] != ident]
+        self._garder()
+
     def _suivant(self, r):
         """Prochaine échéance d'un rappel répété, à la même heure locale."""
         t = dt.datetime.fromtimestamp(r["quand"], self.fuseau)

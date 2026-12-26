@@ -3,6 +3,7 @@ import { Eveil } from "./eveil.js";
 import { api } from "./api.js";
 import { baisser, jouer, obeir } from "./media.js";
 import { base64, ouvrir } from "./live.js";
+import { brancher } from "./image.js";
 
 const $ = (id) => document.getElementById(id);
 const TEXTES = {
@@ -189,7 +190,8 @@ async function agir({ id, name, args }) {
     if (contexte && ICI.test(args?.session || "")) args = { ...args, session: contexte.id, ...(contexte.machine ? { machine: contexte.machine } : {}) };
     resultat = obeir(name, args) || await api("/api/outil", { nom: name, args: args || {} });
   } catch (e) { resultat = { reponse: { erreur: e.message } }; }
-  if (resultat.carte) carte(resultat.carte);
+  if (resultat.cartes?.length) [...resultat.cartes].reverse().forEach(carte);
+  else if (resultat.carte) carte(resultat.carte);
   if (resultat.media) jouer(resultat.media);
   if (name === "memoriser" || name === "oublier") avance = null;
   if (resultat.confirmation) demander(resultat.confirmation);
@@ -271,6 +273,20 @@ $("saisie").addEventListener("submit", async (e) => {
   activite = Date.now();
   lien.envoyer({ realtimeInput: { text: texte } });
 });
+brancher(async (data, toile) => {
+  if (annonce) terminer();
+  if (!enCours) await demarrer();
+  if (!lien) throw new Error("Jarvis n'est pas joignable : l'image n'est pas partie.");
+  ligne("moi", "").append(toile);
+  bulles = {};
+  activite = Date.now();
+  lien.envoyer({ realtimeInput: { video: { data, mimeType: "image/jpeg" } } });
+  // Gemini ne garantit aucun ordre entre image et texte : sans cette pause, il répond avant de l'avoir vue
+  const g = generation;
+  await new Promise((f) => setTimeout(f, 1000));
+  if (g !== generation) return;
+  lien.envoyer({ realtimeInput: { text: "Voici une image. Dis en une phrase ce que tu vois, puis attends ma question." } });
+}, note);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && $("eveil").checked) garderAllume(true);
 });
@@ -306,19 +322,24 @@ async function suivreAnnonces() {
 }
 suivreAnnonces();
 
+// Le chat d'où l'on parle : { compact, session: { id, nom, projet, machine } ou null, parler }. `parler` absent : l'écoute
+// ne change pas. Appelé par le message de CCS web, ou directement par l'appli iPhone.
+window.jarvisContexte = (d) => {
+  document.documentElement.classList.toggle("compact", Boolean(d.compact));
+  const s = d.session && typeof d.session.id === "string" ? d.session : null;
+  if (s?.id !== contexte?.id) { poignee = null; if (enCours && !annonce) terminer(); }     // autre sujet : rien à reprendre
+  contexte = s;
+  if (d.parler === true) { if (annonce) terminer(); demarrer(); }
+  else if (d.parler === false && enCours && !annonce) terminer();
+};
+
 // dans l'onglet Jarvis de CCS : prévenir le cadre que la page est bien là (sinon il propose un lien)
 if (parent !== window) {
   document.documentElement.classList.add("integre");
   // CCS (seul site admis à nous afficher, voir la CSP) dit la présentation, la session et l'écoute
   addEventListener("message", (e) => {
     const d = e.source === parent && e.data?.ccs;
-    if (!d) return;
-    document.documentElement.classList.toggle("compact", Boolean(d.compact));
-    const s = d.session && typeof d.session.id === "string" ? d.session : null;
-    if (s?.id !== contexte?.id) { poignee = null; if (enCours && !annonce) terminer(); }     // autre sujet : rien à reprendre
-    contexte = s;
-    if (d.parler === true) { if (annonce) terminer(); demarrer(); }
-    else if (d.parler === false && enCours && !annonce) terminer();
+    if (d) window.jarvisContexte(d);
   });
   parent.postMessage({ jarvis: "pret" }, "*");
 }

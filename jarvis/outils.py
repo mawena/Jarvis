@@ -12,16 +12,19 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import ccs, courriel, depots, fichier, media
+from . import ccs, courriel, depots, fichier, media, pratique
 from .agenda import MAX as MAX_EVENEMENTS
 from .agenda import Agenda, AgendaErreur
 from .brief import Brief, BriefErreur, tous
+from .bilan import Bilan
 from .comptes import CompteErreur
 from .courriel import CourrielErreur
+from .declarer import outil
 from .erreurs import ActionErreur
 from .machines import resume as resume_machines
 from .passerelle import vue
-from .projets import TRAVAUX, Projets
+from .pratique import Pratique
+from .projets import TRAVAUX, Projets, creneau
 from .rappels import RappelErreur
 from .sessions import Sessions
 from .suivi import demande_dite
@@ -31,105 +34,99 @@ MAX_QUESTION = 400       # lisible en entier dans une notification : rien ne se 
 MEFIANCE = 2 * 3600      # une conversation peut être reprise une heure après sa fin
 
 
-def _fn(nom, description, proprietes=None, requis=()):
-    d = {"name": nom, "description": description}
-    if proprietes:
-        d["parameters"] = {"type": "OBJECT",
-                           "properties": {k: {"type": "STRING", "description": v}
-                                          for k, v in proprietes.items()},
-                           "required": list(requis)}
-    return d
-
-
 CIBLE = {"session": "nom approché de la session ou du projet", "machine": "facultatif"}
 
 DECLARATIONS = [
-    _fn("etat_du_reseau", "État à la seconde des machines du réseau maillé (en ligne ou non, "
+    outil("etat_du_reseau", "État à la seconde des machines du réseau maillé (en ligne ou non, "
         "liaison, charge, dernière présence), des sessions Claude Code en cours, de leurs sous-agents et "
         "des travaux distants. À rappeler à chaque question : l'état change."),
-    _fn("annoncer_machines", "Annoncer ou non quand un PC du réseau tombe ou revient.",
+    outil("annoncer_machines", "Annoncer ou non quand un PC du réseau tombe ou revient.",
         {"actif": "oui ou non"}, ("actif",)),
-    _fn("lancer_claude", "Confie un travail à Claude Code (code, fichiers, serveur, recherche "
+    outil("lancer_claude", "Confie un travail à Claude Code (code, fichiers, serveur, recherche "
         "longue) dans un projet. Travail en arrière-plan, visible dans CCS ; sa fin est annoncée "
         "toute seule.",
         {"projet": "nom du projet", "consigne": "demande complète et autonome, en français",
          "machine": "facultatif"}, ("projet", "consigne")),
-    _fn("lire_session", "Dernière réponse de Claude dans une session, pour la résumer à voix haute.",
+    outil("lire_session", "Dernière réponse de Claude dans une session, pour la résumer à voix haute.",
         CIBLE, ("session",)),
-    _fn("ecrire_session", "Envoie un message à une session Claude Code déjà ouverte (suite du "
+    outil("ecrire_session", "Envoie un message à une session Claude Code déjà ouverte (suite du "
         "travail, réponse à sa question). Seulement ce que l'utilisateur a demandé d'envoyer.",
         {**CIBLE, "message": "le message, en français"}, ("session", "message")),
-    _fn("suivre_session", "Prévient quand une session en cours aura fini ou posera une question.",
+    outil("suivre_session", "Prévient quand une session en cours aura fini ou posera une question.",
         CIBLE, ("session",)),
-    _fn("programmer_rappel", "Minuteur, réveil ou rappel : donne dans_minutes (durée) ou quand "
+    outil("programmer_rappel", "Minuteur, réveil ou rappel : donne dans_minutes (durée) ou quand "
         "(date et heure).",
         {"texte": "ce qu'il faudra rappeler", "dans_minutes": "nombre de minutes",
          "quand": "date et heure ISO avec le décalage, ex. 2027-01-15T08:00:00+00:00",
          "repeter": "facultatif : jour ou semaine"}, ("texte",)),
-    _fn("lister_rappels", "Les rappels et minuteurs à venir."),
-    _fn("annuler_rappel", "Annule les rappels qui contiennent ce texte.",
+    outil("lister_rappels", "Les rappels et minuteurs à venir."),
+    outil("annuler_rappel", "Annule les rappels qui contiennent ce texte.",
         {"texte": "mot du rappel, ou tout"}, ("texte",)),
-    _fn("lister_courriels", "Derniers courriels reçus : expéditeur, sujet, date. Ne marque rien "
+    outil("lister_courriels", "Derniers courriels reçus : expéditeur, sujet, date. Ne marque rien "
         "comme lu.",
         {"non_lus": "oui pour les seuls non lus", "recherche": "facultatif : un mot, un nom",
          "jours": "facultatif : ancienneté maximale, 30 par défaut",
          "boite": "facultatif : morceau de l'adresse de la boîte"}),
-    _fn("lire_courriel", "Texte d'un courriel, pour le résumer à voix haute.",
+    outil("lire_courriel", "Texte d'un courriel, pour le résumer à voix haute.",
         {"id": "identifiant donné par lister_courriels"}, ("id",)),
-    _fn("lire_agenda", "Rendez-vous de l'agenda entre deux dates incluses (aujourd'hui par défaut).",
+    outil("lire_agenda", "Rendez-vous de l'agenda entre deux dates incluses (aujourd'hui par défaut).",
         {"du": "AAAA-MM-JJ", "au": "AAAA-MM-JJ, 31 jours au plus après du"}),
-    _fn("brief", "Brief du matin : rendez-vous et rappels du jour, courriels à lire, sessions Claude finies "
+    outil("brief", "Brief du matin : rendez-vous et rappels du jour, courriels à lire, sessions Claude finies "
         "dans la nuit ou qui attendent une réponse."),
-    _fn("regler_brief", "Heure de l'annonce du brief chaque matin, ou l'arrêter.",
+    outil("regler_brief", "Heure de l'annonce du brief chaque matin, ou l'arrêter.",
         {"heure": "HH:MM", "actif": "oui ou non"}),
-    _fn("arreter_session", "Arrête une session Claude Code. L'utilisateur confirme à l'écran.",
+    outil("bilan", "Bilan du soir : ce que Claude a fini aujourd'hui, ce qui attend une réponse, ce qui vient demain."),
+    outil("regler_bilan", "Heure de l'annonce du bilan chaque soir, ou l'arrêter.",
+        {"heure": "HH:MM", "actif": "oui ou non"}),
+    outil("arreter_session", "Arrête une session Claude Code. L'utilisateur confirme à l'écran.",
         CIBLE, ("session",)),
-    _fn("arreter_sous_agent", "Arrête un sous-agent. L'utilisateur confirme à l'écran.",
+    outil("arreter_sous_agent", "Arrête un sous-agent. L'utilisateur confirme à l'écran.",
         {**CIBLE, "rang": "premier, deuxième, dernier ou un nombre"}, ("session",)),
-    _fn("repondre_session", "Répond à ce que Claude attend dans une session : à sa question (un choix ou "
+    outil("repondre_session", "Répond à ce que Claude attend dans une session : à sa question (un choix ou "
         "un texte), ou à une demande d'autorisation (« autoriser » ou « refuser : raison »). Une "
         "autorisation se confirme à l'écran.",
         {"session": "facultatif si une seule attend", "reponse": "autoriser, refuser : raison, ou la "
          "réponse ; plusieurs questions : réponses séparées par |"}, ("reponse",)),
-    _fn("interrompre_session", "Interrompt le travail en cours d'une session, qui reste ouverte.",
+    outil("interrompre_session", "Interrompt le travail en cours d'une session, qui reste ouverte.",
         CIBLE, ("session",)),
-    _fn("lire_sous_agent", "Ce que fait un sous-agent d'une session : ses dernières étapes.",
+    outil("lire_sous_agent", "Ce que fait un sous-agent d'une session : ses dernières étapes.",
         {**CIBLE, "rang": "premier, deuxième, dernier ou un nombre"}, ("session",)),
-    _fn("surveiller_sessions", "Ce que Jarvis annonce de lui-même sur toutes les sessions.",
+    outil("surveiller_sessions", "Ce que Jarvis annonce de lui-même sur toutes les sessions.",
         {"mode": "rien, attentes (questions et autorisations) ou tout (et la fin des travaux)"}, ("mode",)),
-    _fn("etat_code", "Dépôts git du serveur : branche, fichiers modifiés, commits à pousser. Sans projet : "
+    outil("etat_code", "Dépôts git du serveur : branche, fichiers modifiés, commits à pousser. Sans projet : "
         "tous ceux qui ont quelque chose en cours.", {"projet": "facultatif : nom du projet"}),
-    _fn("analyser_code", "Mesures d'un projet, tout de suite : langages, taille, tests, TODO, gros fichiers, "
+    outil("analyser_code", "Mesures d'un projet, tout de suite : langages, taille, tests, TODO, gros fichiers, "
         "activité, fichiers sensibles.", {"projet": "nom du projet"}, ("projet",)),
-    _fn("etat_github", "Demandes de fusion, vérifications automatiques, tickets et dernière version sur GitHub.",
+    outil("etat_github", "Demandes de fusion, vérifications automatiques, tickets et dernière version sur GitHub.",
         {"projet": "nom du projet"}, ("projet",)),
-    _fn("travail_code", "Confie à Claude un travail courant sur un projet ; la fin est annoncée.",
+    outil("travail_code", "Confie à Claude un travail courant sur un projet ; la fin est annoncée.",
         {"projet": "nom du projet", "action": ", ".join(TRAVAUX),
          "precision": "facultatif, obligatoire pour corriger : ce que l'utilisateur a précisé",
          "machine": "facultatif"}, ("projet", "action")),
-    _fn("synchroniser_code", "Pousse les commits d'un projet, ou récupère les nouveautés. À confirmer à l'écran.",
+    outil("synchroniser_code", "Pousse les commits d'un projet, ou récupère les nouveautés. À confirmer à l'écran.",
         {"projet": "nom du projet", "action": "pousser ou recuperer"}, ("projet", "action")),
-    _fn("planifier_code", "Fait faire par Claude une revue ou un audit de sécurité, en lecture seule, à une "
+    outil("planifier_code", "Fait faire par Claude une revue ou un audit de sécurité, en lecture seule, à une "
         "heure donnée, une fois ou régulièrement. À confirmer à l'écran.",
         {"projet": "nom du projet", "action": "revue ou securite", "heure": "HH:MM",
          "repeter": "facultatif : jour, ou des jours (lundi, jeudi)"}, ("projet", "action", "heure")),
-    _fn("travaux_planifies", "Liste les travaux de Claude planifiés, ou en annule un.",
+    outil("travaux_planifies", "Liste les travaux de Claude planifiés, ou en annule un.",
         {"annuler": "facultatif : identifiant du travail à annuler"}),
-    _fn("controler_media", "Pilote ce qui joue sur le téléphone ou l'ordinateur : musique, vidéo, radio.",
+    outil("controler_media", "Pilote ce qui joue sur le téléphone ou l'ordinateur : musique, vidéo, radio.",
         {"commande": "etat, lecture, pause, arreter, suivant, precedent, volume ou avancer",
          "valeur": "volume : 0 à 100, +10 ou -10 ; avancer : secondes, -30 pour reculer",
          "appareil": "seulement s'il est nommé", "lecteur": "seulement s'il est nommé : Spotify, YouTube…"},
         ("commande",)),
-    _fn("jouer", "Lance une radio en direct, ou cherche une musique ou une vidéo.",
+    outil("jouer", "Lance une radio en direct, ou cherche une musique ou une vidéo.",
         {"quoi": "nom de la radio, style, titre ou artiste", "genre": "radio, musique ou video"},
         ("quoi", "genre")),
-    _fn("memoriser", "Retient durablement un fait ou une préférence de l'utilisateur.",
+    outil("memoriser", "Retient durablement un fait ou une préférence de l'utilisateur.",
         {"texte": "le fait, en une phrase"}, ("texte",)),
-    _fn("oublier", "Efface les faits mémorisés qui contiennent ce texte.",
+    outil("oublier", "Efface les faits mémorisés qui contiennent ce texte.",
         {"texte": "mot ou morceau de phrase"}, ("texte",)),
-    _fn("afficher", "Affiche une carte à l'écran : liste, adresse, commande, lien à ouvrir.",
+    outil("afficher", "Affiche une carte à l'écran : liste, adresse, commande, lien à ouvrir.",
         {"titre": "titre court", "texte": "contenu", "lien": "URL https facultative"},
         ("titre",)),
+    *pratique.DECLARATIONS,
 ]
 NOMS = {d["name"] for d in DECLARATIONS}
 # à confirmer à l'écran après une lecture extérieure ; la question montre le texte entier
@@ -140,6 +137,7 @@ SENSIBLES = {
     "repondre_session": lambda a: f"Répondre à {a.get('session') or 'la session qui attend'} ?\n\n{a['reponse']}",
     "interrompre_session": lambda a: f"Interrompre {a['session']} ?",
     "memoriser": lambda a: f"Retenir ?\n\n{a['texte']}",
+    **pratique.SENSIBLES,
 }
 
 
@@ -160,6 +158,9 @@ class Memoire:
         texte = texte.strip()[:300]
         if texte and texte not in faits:
             self._ecrire((faits + [texte])[-100:])
+
+    def retirer(self, fait):
+        self._ecrire([f for f in self.lire() if f != fait])
 
     def oublier(self, texte):
         t = texte.strip().lower()
@@ -184,18 +185,23 @@ def resume_etat(etat):
             "travaux": (etat.get("jobs") or [])[:8], "erreurs": etat.get("errors") or []}
 
 
-class Outils(Projets, Sessions, media.Medias):
+class Outils(Projets, Sessions, Pratique, media.Medias):
     trouver_radio = staticmethod(media.trouver_radio)
+    creneau = staticmethod(creneau)
 
     def __init__(self, memoire, appeler=ccs.appeler, horloge=time.monotonic, rappels=None,
                  suivi=None, comptes=None, agenda=None, fuseau="Africa/Lome",
-                 passerelle=None, brief=None, machines=None, guet=None):
+                 passerelle=None, brief=None, machines=None, guet=None, bilan=None, veille=None,
+                 routines=None, annonces=None):
         self.memoire, self.appeler, self.horloge = memoire, appeler, horloge
         self.rappels, self.suivi = rappels, suivi
         self.comptes, self.agenda = comptes, agenda or Agenda()
         self.brief = brief or Brief(comptes=comptes, agenda=self.agenda, suivi=suivi, fuseau=fuseau,
-                                    passerelle=passerelle, rappels=rappels)
-        self.machines, self.guet = machines, guet
+                                    passerelle=passerelle, rappels=rappels, appeler=appeler)
+        self.bilan = bilan or Bilan(comptes=comptes, agenda=self.agenda, suivi=suivi, fuseau=fuseau,
+                                    passerelle=passerelle, rappels=rappels, appeler=appeler)
+        self.machines, self.guet, self.veille = machines, guet, veille
+        self.routines, self.annonces = routines, annonces
         self.passerelle, self.depots = passerelle, depots.Cache(appeler)
         self.fuseau = ZoneInfo(fuseau)
         self.attente = {}  # identifiant → (échéance, action à lancer)
@@ -406,10 +412,22 @@ class Outils(Projets, Sessions, media.Medias):
             self._se_mefier()
         return {"reponse": await self.brief.rassembler()}
 
-    async def _regler_brief(self, a):
+    @staticmethod
+    def _regler_heure(quoi, a):
         actif = a.get("actif", "").lower()
-        return {"reponse": self.brief.regler(
+        return {"reponse": quoi.regler(
             actif in ("oui", "true", "1") if actif else True if "heure" in a else None, a.get("heure"))}
+
+    async def _regler_brief(self, a):
+        return self._regler_heure(self.brief, a)
+
+    async def _bilan(self, _a):
+        if self.comptes and self.comptes.de_type("agenda"):
+            self._se_mefier()
+        return {"reponse": await self.bilan.rassembler()}
+
+    async def _regler_bilan(self, a):
+        return self._regler_heure(self.bilan, a)
 
     async def _arreter_session(self, a):
         params = self._cible(a)

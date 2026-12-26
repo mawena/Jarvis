@@ -23,6 +23,17 @@ sessions Claude Code de [CCS](https://ccs.mawena.cloud). Aucune machine puissant
 - « Quels projets ont du code à pousser ? », « mesure le projet Eye », « où en est GitHub pour CCS ? », « fais une
   revue de Jarvis », « chaque lundi à 7 heures, audit de sécurité de Portier ».
 - « Mets la radio FIP », « mets en pause », « suivant », « baisse le son du téléphone ».
+- « Pourquoi ce PC ne répond pas ? » : Jarvis teste le réseau, SSH puis CCS, dit la cause et affiche la commande.
+- « Où en était CCS ? » : feuille de route, derniers commits, fin de la dernière session.
+- « Cette nuit, lance les tests de Jarvis, puis prépare la version » : gardé dans la file de CCS, avec les droits que tu
+  confirmes à l'écran. Une étape ratée arrête la suite ; le brief du matin dit ce qui a fini ou échoué.
+- « Il me reste combien de quota ? », « passe sur l'autre compte ».
+- « Trouve-moi un frigo à moins de 100 000 » : Market de Lomé. Jarvis ne contacte jamais un vendeur.
+- « Mode travail », « crée une routine dodo : coupe la musique et dis-moi ce que j'ai demain ».
+- « Fais-moi le bilan » : annoncé aussi chaque soir (20 h 30, réglable dans **Comptes**).
+- **Montrer une photo** ou **l'écran** : une seule image, envoyée à Google quand tu touches le bouton.
+- Alertes, de 7 h à 22 h : site en panne, certificat qui expire, disque du serveur presque plein, quota de Claude à
+  85 puis 95 %. Elles se coupent dans **Mémoire**, où tout ce que Jarvis retient se relit et s'efface.
 - Autoriser une commande, pousser du code, planifier un travail, arrêter une session ou un sous-agent demande de toucher « Confirmer ».
 - La page web (ou l'onglet Jarvis de CCS) doit rester ouverte, écran allumé. **Sur Android, l'appli CCS** (Plus → Parler à Jarvis)
   écoute « Hey Jarvis » écran éteint.
@@ -41,6 +52,10 @@ Le panneau **Machines** lit le client `tailscale` du serveur (`/run/tailscale/ta
 2 secondes quand il est à l'écran ; la charge des autres PC vient de CCS (`network.loads`, envoyée par chaque
 PC toutes les 20 secondes). Un PC absent plus de 90 secondes, ou de retour, est annoncé entre 7 h et 22 h ;
 `machines_muettes = ["nom"]` dans `jarvis.toml` en fait taire un.
+
+La veille (`jarvis/veille.py`) lit les sites servis par nginx sous `mawena.cloud` et les essaie toutes les 5 minutes.
+Un site n'est surveillé qu'après avoir répondu une fois, et dit en panne après deux échecs de suite ;
+`sites_ignores = ["nom"]` dans `jarvis.toml` en écarte un.
 
 Dans un chat de CCS, la page s'ouvre en panneau compact : CCS lui donne la session en cours par
 `postMessage`, et « ici » la désigne dans les outils.

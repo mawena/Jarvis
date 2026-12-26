@@ -6,6 +6,21 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.14.0] - 2026-12-26
+
+### Ajouté
+- **Dépannage d'un PC** : « pourquoi ce PC ne répond pas ? » teste le réseau, SSH puis CCS, dit la cause et affiche la commande.
+- **Veille** : annonce un site en panne ou de retour, un certificat qui expire, le disque du serveur presque plein, le quota de Claude à 85 puis 95 %. Jamais entre 22 h et 7 h.
+- **Quota et comptes** à la voix ; changer de compte se confirme à l'écran.
+- **File de nuit** : un travail, en une ou plusieurs étapes, fait seul la nuit ou à l'heure dite, avec des droits confirmés à l'écran. Le brief du matin dit ce qui a fini ou échoué.
+- **Bilan du soir** (20 h 30, réglable) : sessions finies, celles qui attendent, travaux planifiés, lendemain.
+- **Reprise d'un projet** : feuille de route, derniers commits, fin de la dernière session.
+- **Routines** : une suite d'étapes rejouée par son nom (« mode travail »).
+- **Market à la voix**, sans jamais contacter un vendeur.
+- **Montrer une photo ou l'écran** : une seule image, sur un geste.
+- **Mémoire** : ce que Jarvis sait, les rappels et les routines se relisent et s'effacent ; les alertes se coupent au même endroit.
+- `window.jarvisContexte` : l'appli iPhone de CCS donne la session du chat.
+
 ## [0.13.0] - 2026-12-26
 
 ### Ajouté
