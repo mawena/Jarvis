@@ -11,7 +11,7 @@ const TEXTES = {
   arret: ["À l'arrêt", "Touche le cercle pour parler."],
   veille: ["En veille : dis « Hey Jarvis »", "Rien n'est envoyé avant « Hey Jarvis »."],
   connexion: ["Connexion…", "Tu peux déjà parler."],
-  ecoute: ["Je t'écoute", "Touche le cercle pour terminer."],
+  ecoute: ["Je t'écoute", "Touche le cercle pour me mettre en veille."],
   parle: ["Jarvis parle", "Parle pour l'interrompre."],
   action: ["J'agis…", "Un instant."],
   erreur: ["Erreur", "Touche le cercle pour réessayer."],
@@ -133,14 +133,33 @@ async function demarrer(aAnnoncer = null) {
   }
 }
 
+// Fin d'une conversation, quelle qu'en soit la manière (cercle, silence, « merci ») : le micro reste ouvert pour le seul
+// « Hey Jarvis », sur l'appareil. Décocher la case ou fermer le panneau le coupe.
+function veiller() {
+  if ($("eveil").checked || !audio.flux) return;
+  $("eveil").checked = eveilPrete = true;      // avant la fin de la conversation : le micro reste ouvert, pour ce seul mot
+  eveil.charger().catch(() => { $("eveil").checked = eveilPrete = false; if (!enCours) { audio.fermer(); repos(); } });
+}
+
 // « Merci », « arrête de m'écouter » : plus rien n'est pris en compte avant « Hey Jarvis ».
 function prendreConge() {
   if (adieu || annonce) return;
   adieu = Date.now();
-  if ($("eveil").checked) return;
-  $("eveil").checked = eveilPrete = true;      // avant la fin de la conversation : le micro reste ouvert, pour ce seul mot
-  eveil.charger().catch(() => { $("eveil").checked = eveilPrete = false; if (!enCours) { audio.fermer(); repos(); } });
+  veiller();
 }
+
+// Micro repris par le système ou débranché : sans cela, la page se dirait en veille sans rien entendre.
+let reprise = null;
+function reprendreMicro() {
+  clearTimeout(reprise);
+  if (enCours || !$("eveil").checked || audio.flux) return;
+  audio.ouvrir().then(() => { eveil.vider(); if (!enCours) repos(); }, (e) => {
+    if (enCours || !$("eveil").checked) return;
+    afficherEtat("erreur", e.name === "NotAllowedError" ? "Micro refusé : autorise-le dans le navigateur." : "Micro perdu : nouvel essai…");
+    if (e.name !== "NotAllowedError") reprise = setTimeout(reprendreMicro, 5000);
+  });
+}
+audio.surPerte = () => { if (enCours && !annonce) terminer(); reprendreMicro(); };
 
 function finDePhrase() {
   if (dit && conge(dit)) prendreConge();
@@ -281,7 +300,7 @@ $("eveil").addEventListener("change", async () => {
 });
 $("orbe").addEventListener("click", () => {
   if (annonce) { terminer(); demarrer(); }                     // répondre à ce qu'il vient de dire
-  else if (enCours) terminer();
+  else if (enCours) { veiller(); terminer(); }
   else demarrer();
 });
 $("saisie").addEventListener("submit", async (e) => {
@@ -312,7 +331,10 @@ brancher(async (data, toile) => {
   lien.envoyer({ realtimeInput: { text: "Voici une image. Dis en une phrase ce que tu vois, puis attends ma question." } });
 }, note);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && $("eveil").checked) garderAllume(true);
+  if (document.visibilityState !== "visible" || !$("eveil").checked) return;
+  if (!eveilPrete) garderAllume(true);
+  audio.reprendre();
+  reprendreMicro();
 });
 setInterval(() => {
   if (!lien) { if (aDire.length && !enCours && audio.debloque) direSuite(); return prevoir(); }
@@ -321,7 +343,7 @@ setInterval(() => {
   if (adieu && !audio.parle && Date.now() - adieu > 5000) return terminer();
   const voulu = actions ? "action" : audio.parle ? "parle" : "ecoute";
   if (voulu !== etat) afficherEtat(voulu);
-  if (Date.now() - activite > silence) terminer();
+  if (Date.now() - activite > silence) { veiller(); terminer(); }
 }, 200);
 
 // Rappels et travaux terminés : affichés sur toutes les pages ouvertes, dits par une seule.
