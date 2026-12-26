@@ -46,20 +46,27 @@ for (const type of ["agenda", "courriel"]) {
     $("etat-comptes").scrollIntoView({ block: "nearest" });
   });
 }
-function montrerBrief(b) { $("brief-actif").checked = b.actif; $("brief-heure").value = b.heure; $("brief-heure").disabled = !b.actif; }
+const ANNONCES = { brief: ["Brief chaque matin à", "Brief du matin arrêté."], bilan: ["Bilan chaque soir à", "Bilan du soir arrêté."] };
+function montrerHeure(quoi, b) {
+  $(`${quoi}-actif`).checked = b.actif;
+  $(`${quoi}-heure`).value = b.heure;
+  $(`${quoi}-heure`).disabled = !b.actif;
+}
 
-$("reglage-brief").addEventListener("submit", (e) => e.preventDefault());
-$("reglage-brief").addEventListener("change", async () => {
-  if (!$("brief-heure").value) return;
-  try {
-    const b = await api("/api/brief", { actif: $("brief-actif").checked, heure: $("brief-heure").value });
-    montrerBrief(b);
-    dire(b.actif ? `Brief chaque matin à ${b.heure}.` : "Brief du matin arrêté.");
-  } catch (e) { dire(e.message, true); }
-});
+for (const [quoi, [oui, non]] of Object.entries(ANNONCES)) {
+  $(`reglage-${quoi}`).addEventListener("submit", (e) => e.preventDefault());
+  $(`reglage-${quoi}`).addEventListener("change", async () => {
+    if (!$(`${quoi}-heure`).value) return;
+    try {
+      const b = await api("/api/brief", { quoi, actif: $(`${quoi}-actif`).checked, heure: $(`${quoi}-heure`).value });
+      montrerHeure(quoi, b);
+      dire(b.actif ? `${oui} ${b.heure}.` : non);
+    } catch (e) { dire(e.message, true); }
+  });
+}
 $("fermer-comptes").onclick = () => $("comptes").close();
 $("ouvrir-comptes").onclick = async () => {
   dire("");
   $("comptes").showModal();
-  try { montrer(await api("/api/comptes")); montrerBrief(await api("/api/brief")); } catch (e) { dire(e.message, true); }
+  try { montrer(await api("/api/comptes")); for (const quoi of Object.keys(ANNONCES)) montrerHeure(quoi, await api("/api/brief", { quoi })); } catch (e) { dire(e.message, true); }
 };
