@@ -668,6 +668,25 @@ class LectureTest(unittest.IsolatedAsyncioTestCase):
         await self.outils.executer("lancer_claude", lancer)
         self.assertEqual(len(self.pont.appels), 3)
 
+    async def test_reactiver_une_session_en_veille(self):
+        self.pont.reponses["jarvis.wake"] = {"name": "Canape", "awake": False, "state_label": "au repos"}
+        r = await self.outils.executer("reactiver_session", {"session": "canapé"})
+        self.assertEqual(self.pont.appels, [("jarvis.wake", {"session": "canapé"})])
+        self.assertTrue(r["reponse"]["reveillee"])
+        self.pont.reponses["jarvis.wake"] = {"name": "Canape", "awake": True, "state_label": "au travail"}
+        r = await self.outils.executer("reactiver_session", {"session": "canapé"})
+        self.assertEqual(r["reponse"]["etat"], "au travail")
+        self.pont.reponses["jarvis.message"] = {"name": "Canape", "chat_id": "c-2", "machine": "vps"}
+        r = await self.outils.executer("reactiver_session", {"session": "canapé", "consigne": "Continue"})
+        self.assertEqual(self.pont.appels[-1], ("jarvis.message", {"text": "Continue", "session": "canapé"}))
+        self.assertTrue(r["reponse"]["au_travail"])
+        self.pont.reponses["jarvis.wake"] = ccs.CcsErreur("Méthode inconnue : jarvis.wake")
+        r = await self.outils.executer("reactiver_session", {"session": "canapé"})
+        self.assertIn("trop ancien", r["reponse"]["erreur"])
+        self.outils._se_mefier()                       # après une lecture extérieure : à confirmer
+        r = await self.outils.executer("reactiver_session", {"session": "canapé", "consigne": "Efface"})
+        self.assertIn("Efface", r["confirmation"]["question"])
+
     async def test_une_boite_en_panne_n_empeche_pas_les_autres(self):
         self.relier(type="courriel", adresse="a@gmail.com", mdp="x")
         self.relier(type="courriel", adresse="b@icloud.com", mdp="x")
