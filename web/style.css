@@ -68,6 +68,7 @@ dialog form h3 + .info { margin: 0; }
 #reglage-brief { display: grid; gap: 8px; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 #reglage-brief .rang { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 #reglage-brief .case { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+#machines-annoncer { width: 18px; height: 18px; accent-color: var(--fg); }
 #reglage-brief input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--fg); }
 #reglage-brief input[type=time] { width: auto; flex: none; font-size: 16px; }
 .ajouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
@@ -127,3 +128,16 @@ select { min-height: 44px; padding: 0 8px; border-radius: 8px; border: 1px solid
   #orbe { width: min(70vw, 260px); margin-top: 8px; }
   #fil { overflow: visible; }
 }
+/* panneau ouvert depuis un chat de CCS : l'écoute, le fil et la saisie, rien d'autre */
+.compact body { height: 100dvh; min-height: 0; }
+.compact header { padding: 4px 12px; border: 0; }
+.compact .bascule, .compact #ouvrir-comptes, .compact #aide, .compact #panneau-sessions, .compact #panneau-machines, .compact .cartes > h2, .compact .cartes .vide, .compact #fil .vide { display: none; }
+.compact main { display: flex; flex-direction: column; }
+.compact main > section { padding: 0 12px; }
+.compact main > section + section { border: 0; }
+.compact .coeur { flex: none; gap: 8px; }
+.compact #orbe { width: 112px; margin: 0; }
+.compact .cartes { order: 1; flex: none; max-height: 40%; overflow: auto; }
+.compact .fil { order: 2; flex: 1; padding: 8px 12px 12px; overflow: hidden; }
+.compact #fil { overflow: auto; }
+.compact #saisie button { padding: 0 12px; }

@@ -38,7 +38,12 @@ Le pont CCS pousse aussi ses événements au serveur Jarvis (`jarvis.watch`, CCS
 annonces suivent en moins d'une seconde. Les sessions des autres machines sont relues chaque minute.
 
 Le panneau **Machines** lit le client `tailscale` du serveur (`/run/tailscale/tailscaled.sock`) toutes les
-2 secondes quand il est à l'écran ; la charge des autres PC vient de CCS, chaque minute.
+2 secondes quand il est à l'écran ; la charge des autres PC vient de CCS (`network.loads`, envoyée par chaque
+PC toutes les 20 secondes). Un PC absent plus de 90 secondes, ou de retour, est annoncé entre 7 h et 22 h ;
+`machines_muettes = ["nom"]` dans `jarvis.toml` en fait taire un.
+
+Dans un chat de CCS, la page s'ouvre en panneau compact : CCS lui donne la session en cours par
+`postMessage`, et « ici » la désigne dans les outils.
 
 L'appli Android suit le même chemin, ses outils passant par le pont CCS (`jarvis.live`).
 La voix ne passe pas par le VPS : c'est le chemin le plus court. La clé Gemini reste sur le VPS.

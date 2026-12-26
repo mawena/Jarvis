@@ -99,6 +99,12 @@ class Passerelle:
         if self.suivi:
             await self.suivi.examiner(self.sessions)
 
+    async def charges(self):
+        """Charge envoyée par chaque PC du réseau : {nom: {cores, load, mem_used, mem_total}}."""
+        if self.lien is None:
+            raise ccs.CcsErreur(self.panne or "Pont CCS injoignable.")
+        return (await self.lien.appeler("network.loads")).get("loads") or {}
+
     # ---- boucle ----
 
     def _evenement(self, nom, _donnees):

@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from jarvis import ccs, config, courriel, gemini, machines, media, serveur
+from jarvis import ccs, config, courriel, gemini, guet, machines, media, serveur
 from jarvis.agenda import Agenda, evenements
 from jarvis.annonces import Annonces
 from jarvis.brief import Brief, BriefErreur
@@ -735,6 +735,75 @@ class MachinesTest(unittest.IsolatedAsyncioTestCase):
             o = Outils(Memoire(d + "/m.json"), appeler=pont, machines=self.m)
             r = (await o.executer("etat_du_reseau", {}))["reponse"]
         self.assertEqual(([x["nom"] for x in r["machines"]], r["erreurs"]), (["vps", "pc", "tel"], ["Pont CCS injoignable."]))
+
+    async def test_charge_envoyee_par_le_pc(self):
+        lues = []
+
+        async def charges():
+            lues.append(1)
+            if len(lues) > 1:
+                raise ccs.CcsErreur("Méthode inconnue")
+            return {"pc": {"cores": 2, "load": 1.0, "mem_used": 3, "mem_total": 4}}
+        t = [0]
+        m = machines.Machines(lambda: self.connues, self.m.lire, horloge=lambda: t[0], charges=charges)
+        self.assertEqual((await m.relire())[1]["charge"], {"processeur": 50, "memoire": 75})
+        await m.relire()
+        self.assertEqual(len(lues), 1)
+        t[0] = 10
+        self.assertEqual((await m.relire())[1]["charge"], {"processeur": 25, "memoire": 25})     # repli
+
+
+class GuetTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.t = 1_766_750_400                 # 26/12/2025 12:00 à Lomé
+        self.dites = []
+
+        async def publier(titre, texte):
+            self.dites.append((titre, texte))
+        self.dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dossier.cleanup)
+        self.g = guet.Guet(None, mock.Mock(publier=publier), self.dossier.name + "/m.json", ["muet"], heure=lambda: self.t)
+
+    async def voir(self, secondes=0, **en_ligne):
+        self.t += secondes
+        await self.g.examiner([{"nom": n, "type": "iPhone" if n == "tel" else "Linux", "ici": n == "vps", "en_ligne": e,
+                                "vu": None} for n, e in en_ligne.items()])
+        dites, self.dites[:] = list(self.dites), []
+        return dites
+
+    async def test_tombe_puis_revient(self):
+        self.assertEqual(await self.voir(pc=True, tel=True, muet=True, vps=True), [])
+        self.assertEqual(await self.voir(15, pc=False, tel=False, muet=False, vps=True), [])
+        self.assertEqual(await self.voir(60, pc=False), [])
+        self.assertEqual(await self.voir(30, pc=False), [("pc ne répond plus", "PC hors ligne depuis une minute.")])
+        self.assertEqual(await self.voir(7200, pc=False), [])
+        self.assertEqual(await self.voir(15, pc=True), [])
+        self.assertEqual(await self.voir(20, pc=True), [("pc est de retour", "Il était absent depuis 2 heures.")])
+
+    async def test_coupure_courte_et_plusieurs(self):
+        await self.voir(a=True, b=True)
+        await self.voir(15, a=False, b=True)
+        self.assertEqual(await self.voir(30, a=True, b=True), [])
+        self.assertEqual(await self.voir(30, a=True, b=True), [])
+        await self.voir(15, a=False, b=False)
+        self.assertEqual(await self.voir(90, a=False, b=False), [("2 PC ne répondent plus", "a, b")])
+
+    async def test_nuit_puis_matin(self):
+        self.t += 11 * 3600                    # 23 h
+        await self.voir(a=True, b=True)
+        await self.voir(15, a=False, b=False)
+        self.assertEqual(await self.voir(3600, a=False, b=False), [])
+        await self.voir(15, a=False, b=True)
+        self.assertEqual([d[0] for d in await self.voir(8 * 3600, a=False, b=True)], ["a ne répond plus"])
+
+    async def test_coupe(self):
+        self.g.regler(False)
+        await self.voir(a=True)
+        await self.voir(15, a=False)
+        self.assertEqual(await self.voir(90, a=False), [])
+        self.assertFalse(guet.Guet(None, None, self.dossier.name + "/m.json").actif)
+        self.g.regler(True)
+        self.assertEqual(await self.voir(15, a=False), [])          # déjà connu, pas une nouvelle
 
 
 if __name__ == "__main__":

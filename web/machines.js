@@ -33,12 +33,18 @@ function machine(m) {
 }
 
 function dessiner() {
-  const { machines, panne } = derniere;
+  const { machines, panne, annoncer } = derniere;
+  if (annoncer != null) $("machines-annoncer").checked = annoncer;
   $("machines").replaceChildren(...machines.map(machine));
   $("machines-vide").hidden = machines.length > 0;
   $("machines-vide").textContent = panne || "Aucune machine sur le réseau.";
   $("machines-compte").textContent = panne ? "hors ligne" : `${machines.filter((m) => m.en_ligne).length} en ligne sur ${machines.length}`;
 }
+
+$("machines-annoncer").onchange = async (x) => {
+  try { await api("/api/machines", { annoncer: x.target.checked }); }
+  catch (err) { x.target.checked = !x.target.checked; $("machines-vide").hidden = false; $("machines-vide").textContent = err.message; }
+};
 
 async function suivre() {
   let v = -1;

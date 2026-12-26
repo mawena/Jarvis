@@ -18,6 +18,7 @@ from .annonces import Annonces
 from .brief import Brief, BriefErreur
 from .comptes import CompteErreur, Comptes
 from .courriel import CourrielErreur
+from .guet import Guet
 from .machines import Machines
 from .outils import DECLARATIONS, Memoire, Outils
 from .passerelle import Passerelle
@@ -100,17 +101,19 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     rappels = Rappels(cfg["rappels"], annonces, cfg["fuseau"])
     suivi = Suivi(annonces, cfg["suivi"])
     passerelle = passerelle or Passerelle(suivi)
-    machines = machines or Machines(lambda: passerelle.reseau.get("machines") or ())
+    machines = machines or Machines(lambda: passerelle.reseau.get("machines") or (), charges=passerelle.charges)
+    guet = Guet(machines, annonces, cfg["machines"], cfg["machines_muettes"], cfg["fuseau"])
     comptes = Comptes(cfg["comptes"])
     brief = Brief(cfg["brief"], comptes, suivi=suivi, passerelle=passerelle, rappels=rappels,
                   annonces=annonces, fuseau=cfg["fuseau"])
     outils = outils or Outils(memoire, rappels=rappels, suivi=suivi, comptes=comptes,
                               agenda=brief.agenda, fuseau=cfg["fuseau"], passerelle=passerelle, brief=brief,
-                              machines=machines)
+                              machines=machines, guet=guet)
 
     async def fond(_app):
         taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(passerelle.tourner()),
-                  asyncio.create_task(brief.tourner()), asyncio.create_task(machines.tourner())]
+                  asyncio.create_task(brief.tourner()), asyncio.create_task(machines.tourner()),
+                  asyncio.create_task(guet.tourner())]
         yield
         for t in taches:
             t.cancel()
@@ -151,7 +154,11 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
         return web.json_response(await passerelle.apres(v))
 
     async def suivre_machines(request):
-        return web.json_response(await machines.apres((await _corps(request)).get("v")))
+        d = await _corps(request)
+        if isinstance(d.get("annoncer"), bool):
+            guet.regler(d["annoncer"])
+            return web.json_response({"annoncer": guet.actif})
+        return web.json_response({**await machines.apres(d.get("v")), "annoncer": guet.actif})
 
     async def piloter(request):
         """Boutons du panneau des sessions : un geste de l'utilisateur, jamais un choix du modèle."""

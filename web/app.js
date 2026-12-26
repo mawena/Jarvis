@@ -43,10 +43,24 @@ function session() {
 }
 
 // l'heure est celle de l'appareil, au moment d'ouvrir
+// Session du chat d'où l'on parle (panneau ouvert dans CCS) : { id, nom, projet, machine }
+let contexte = null;
+const ICI = /^(ici|cette session|la session|session courante)$/i;
+
+function situation() {
+  if (!contexte) return [];
+  const dit = (s) => String(s || "").replace(/[«»\s]+/g, " ").trim().slice(0, 80);
+  return [{ text: `L'utilisateur te parle depuis le chat de la session Claude « ${dit(contexte.nom)} » (projet « ${dit(contexte.projet)} »). `
+    + "« Ici », « il », « lui », « Claude », « cette session » : c'est elle. Pour elle, donne session = ici dans les outils "
+    + "(lire_session, ecrire_session, repondre_session, suivre_session, interrompre_session, lire_sous_agent). "
+    + "« Dis-lui de… », ou une demande de code ou de travail sur ce projet : ecrire_session avec session = ici, plutôt que lancer_claude. "
+    + "Lis la session avant d'en parler." }];
+}
+
 function aLHeure(setup) {
   const maintenant = new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" });
   const fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return { ...setup, systemInstruction: { parts: [...setup.systemInstruction.parts, { text: `Date et heure : ${maintenant} (${fuseau}).` }] } };
+  return { ...setup, systemInstruction: { parts: [...setup.systemInstruction.parts, ...situation(), { text: `Date et heure : ${maintenant} (${fuseau}).` }] } };
 }
 
 function afficherEtat(nom, detail) {
@@ -172,6 +186,7 @@ async function agir({ id, name, args }) {
   let resultat;
   try {
     if (annonce) throw new Error("Aucune action pendant une annonce.");
+    if (contexte && ICI.test(args?.session || "")) args = { ...args, session: contexte.id, ...(contexte.machine ? { machine: contexte.machine } : {}) };
     resultat = obeir(name, args) || await api("/api/outil", { nom: name, args: args || {} });
   } catch (e) { resultat = { reponse: { erreur: e.message } }; }
   if (resultat.carte) carte(resultat.carte);
@@ -294,6 +309,17 @@ suivreAnnonces();
 // dans l'onglet Jarvis de CCS : prévenir le cadre que la page est bien là (sinon il propose un lien)
 if (parent !== window) {
   document.documentElement.classList.add("integre");
+  // CCS (seul site admis à nous afficher, voir la CSP) dit la présentation, la session et l'écoute
+  addEventListener("message", (e) => {
+    const d = e.source === parent && e.data?.ccs;
+    if (!d) return;
+    document.documentElement.classList.toggle("compact", Boolean(d.compact));
+    const s = d.session && typeof d.session.id === "string" ? d.session : null;
+    if (s?.id !== contexte?.id) { poignee = null; if (enCours && !annonce) terminer(); }     // autre sujet : rien à reprendre
+    contexte = s;
+    if (d.parler === true) { if (annonce) terminer(); demarrer(); }
+    else if (d.parler === false && enCours && !annonce) terminer();
+  });
   parent.postMessage({ jarvis: "pret" }, "*");
 }
 

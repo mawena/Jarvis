@@ -16,7 +16,9 @@ export class Audio16 {
       this.sortie.connect(ctx.destination);
       this.ctx = ctx;
     }
-    await this.ctx.resume();
+    // cadre ouvert depuis CCS : sans geste dans cette page, le navigateur peut ne jamais répondre
+    await Promise.race([this.ctx.resume(), new Promise((f) => setTimeout(f, 2000))]);
+    if (this.ctx.state !== "running") throw new Error("Touche le cercle : le navigateur attend un geste pour le son.");
   }
 
   async ouvrir() {
@@ -24,7 +26,7 @@ export class Audio16 {
     const flux = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
-    await this.preparer();
+    try { await this.preparer(); } catch (e) { flux.getTracks().forEach((p) => p.stop()); throw e; }
     this.noeud = new AudioWorkletNode(this.ctx, "capture");
     this.noeud.port.onmessage = (e) => this.surBloc(new Int16Array(e.data));
     this.source = this.ctx.createMediaStreamSource(flux);
