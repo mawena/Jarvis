@@ -119,6 +119,8 @@ DECLARATIONS = [
     outil("jouer", "Lance une radio en direct, ou cherche une musique ou une vidéo.",
         {"quoi": "nom de la radio, style, titre ou artiste", "genre": "radio, musique ou video"},
         ("quoi", "genre")),
+    outil("mettre_en_veille", "Cesse d'écouter jusqu'au prochain « Hey Jarvis ». Quand l'utilisateur dit merci, au revoir ou "
+          "te demande d'arrêter d'écouter, sans autre demande dans la phrase."),
     outil("memoriser", "Retient durablement un fait ou une préférence de l'utilisateur.",
         {"texte": "le fait, en une phrase"}, ("texte",)),
     outil("oublier", "Efface les faits mémorisés qui contiennent ce texte.",
@@ -438,6 +440,9 @@ class Outils(Projets, Sessions, Pratique, media.Medias):
         if "rang" in a:
             params["index"] = a["rang"]
         return await self._destructeur("jarvis.stop_subagent", params)
+
+    async def _mettre_en_veille(self, _a):
+        return {"reponse": {"fait": True}}           # la page et l'appli s'en chargent elles-mêmes
 
     async def _memoriser(self, a):
         self.memoire.ajouter(a["texte"])

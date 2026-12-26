@@ -6,6 +6,11 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.14.1] - 2026-12-26
+
+### Ajouté
+- **« Merci », « au revoir », « arrête de m'écouter »** : Jarvis finit sa phrase, puis n'écoute plus que « Hey Jarvis ». « Merci de lancer les tests » reste une demande.
+
 ## [0.14.0] - 2026-12-26
 
 ### Ajouté
