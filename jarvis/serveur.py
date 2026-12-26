@@ -15,6 +15,7 @@ from aiohttp import web
 from . import __version__, ccs, config, courriel, gemini
 from .agenda import AgendaErreur, telecharger
 from .annonces import Annonces
+from .bilan import Bilan
 from .brief import Brief, BriefErreur
 from .comptes import CompteErreur, Comptes
 from .courriel import CourrielErreur
@@ -23,7 +24,9 @@ from .machines import Machines
 from .outils import DECLARATIONS, Memoire, Outils
 from .passerelle import Passerelle
 from .rappels import Rappels
+from .routines import Routines
 from .suivi import MODES, Suivi
+from .veille import SUJETS, Veille
 
 ANNONCES = web.AppKey("annonces", Annonces)
 CADRE = web.AppKey("cadre", str)          # seul site autorisé à afficher la page dans un cadre
@@ -106,14 +109,20 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     comptes = Comptes(cfg["comptes"])
     brief = Brief(cfg["brief"], comptes, suivi=suivi, passerelle=passerelle, rappels=rappels,
                   annonces=annonces, fuseau=cfg["fuseau"])
+    bilan = Bilan(cfg["bilan"], comptes, agenda=brief.agenda, suivi=suivi, passerelle=passerelle, rappels=rappels,
+                  annonces=annonces, fuseau=cfg["fuseau"])
+    veille = Veille(annonces, cfg["veille"], fuseau=cfg["fuseau"], ignores=cfg["sites_ignores"])
+    routines = Routines(cfg["routines"])
     outils = outils or Outils(memoire, rappels=rappels, suivi=suivi, comptes=comptes,
                               agenda=brief.agenda, fuseau=cfg["fuseau"], passerelle=passerelle, brief=brief,
-                              machines=machines, guet=guet)
+                              machines=machines, guet=guet, bilan=bilan, veille=veille, routines=routines,
+                              annonces=annonces)
 
     async def fond(_app):
         taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(passerelle.tourner()),
                   asyncio.create_task(brief.tourner()), asyncio.create_task(machines.tourner()),
-                  asyncio.create_task(guet.tourner())]
+                  asyncio.create_task(guet.tourner()), asyncio.create_task(bilan.tourner()),
+                  asyncio.create_task(veille.tourner())]
         yield
         for t in taches:
             t.cancel()
@@ -202,12 +211,39 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
         return web.json_response({"comptes": comptes.vue()})
 
     async def regler_brief(request):
-        """Sans réglage dans la demande : l'état actuel."""
+        """Brief du matin et bilan du soir (`quoi`). Sans réglage dans la demande : l'état actuel."""
         d = await _corps(request)
+        quoi = bilan if d.pop("quoi", "") == "bilan" else brief
         try:
-            return web.json_response(brief.regler(d.get("actif"), d.get("heure")) if d else brief.vue())
+            return web.json_response(quoi.regler(d.get("actif"), d.get("heure")) if d else quoi.vue())
         except BriefErreur as e:
             return web.json_response({"erreur": str(e)}, status=400)
+
+    async def regler_veille(request):
+        d = await _corps(request)
+        if d.get("sujet") in SUJETS and isinstance(d.get("actif"), bool):
+            veille.regler(d["sujet"], d["actif"])
+        return web.json_response(veille.vue())
+
+    async def souvenirs(request):
+        """Ce que Jarvis garde : faits, rappels, routines. `effacer` retire exactement celui qui est montré."""
+        d = await _corps(request)
+        quoi, ident = d.get("effacer"), str(d.get("id", ""))
+        if quoi == "faits":
+            memoire.retirer(ident)
+        elif quoi == "rappels":
+            rappels.retirer(ident)
+        elif quoi == "routines":
+            routines.effacer(ident)
+        return web.json_response({
+            "faits": [{"id": f, "texte": f} for f in memoire.lire()],
+            "rappels": [{"id": r["id"], **rappels.vue(r)} for r in rappels.liste],
+            "routines": [{"id": n, "nom": n, "texte": t} for n, t in routines.lire().items()]})
+
+    async def image(_request):
+        """La page va montrer une image au modèle : son contenu peut venir de n'importe qui."""
+        outils._se_mefier()
+        return web.json_response({})
 
     async def accueil(_request):
         return web.FileResponse(WEB / "index.html")
@@ -225,6 +261,9 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     app.router.add_post("/api/comptes/ajouter", ajouter_compte)
     app.router.add_post("/api/comptes/retirer", retirer_compte)
     app.router.add_post("/api/brief", regler_brief)
+    app.router.add_post("/api/veille", regler_veille)
+    app.router.add_post("/api/souvenirs", souvenirs)
+    app.router.add_post("/api/image", image)
     app.router.add_get("/", accueil)
     app.router.add_static("/", WEB)
     app.cleanup_ctx.append(fond)

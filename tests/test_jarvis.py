@@ -29,14 +29,19 @@ from jarvis.suivi import Suivi
 
 
 class FauxPont:
-    def __init__(self):
+    def __init__(self, **reponses):
         self.appels = []
+        self.reponses = {k.replace("_", ".", 1): v for k, v in reponses.items()}
 
     async def __call__(self, methode, **params):
         self.appels.append((methode, params))
         if methode == "jarvis.stop_session" and not params.get("confirme"):
             return {"confirm_needed": True, "question": "Arrêter GliGli ?",
                     "target": {"chat_id": "c-1", "machine": "vps"}}
+        if isinstance(rep := self.reponses.get(methode), Exception):
+            raise rep
+        if rep is not None:
+            return rep
         return {"message": "Arrêtée.", "summary": "1 session", "sessions": []}
 
 
@@ -97,7 +102,8 @@ class ServeurTest(unittest.IsolatedAsyncioTestCase):
                "rappels": str(Path(self.dossier.name) / "r.json"),
                "comptes": str(Path(self.dossier.name) / "c.json"),
                "suivi": str(Path(self.dossier.name) / "s.json"),
-               "brief": str(Path(self.dossier.name) / "b.json")}
+               "brief": str(Path(self.dossier.name) / "b.json"),
+               **{k: str(Path(self.dossier.name) / f"{k}.json") for k in ("bilan", "veille", "routines", "machines")}}
         self.echec = False
 
         async def jeton(_cle):
@@ -123,6 +129,21 @@ class ServeurTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(d["jeton"], "auth_tokens/essai")
         self.assertEqual(r.headers["Cache-Control"], "no-store")
         self.assertIn("Jarvis", d["setup"]["systemInstruction"]["parts"][0]["text"])
+
+    async def test_souvenirs_et_alertes(self):
+        async def post(chemin, **corps):
+            return await (await self.client.post(chemin, json=corps, headers={"X-Jarvis": "1"})).json()
+        self.memoire = Memoire(Path(self.dossier.name) / "m.json")
+        self.memoire.ajouter("Aime le café")
+        self.memoire.ajouter("Aime le café noir")
+        d = await post("/api/souvenirs", effacer="faits", id="Aime le café")
+        self.assertEqual([f["texte"] for f in d["faits"]], ["Aime le café noir"])       # exactement celui-là
+        self.assertEqual([r["nom"] for r in d["routines"]], ["mode travail"])
+        self.assertEqual((await post("/api/souvenirs", effacer="routines", id="mode travail"))["routines"], [])
+        self.assertEqual(await post("/api/veille", sujet="quota", actif=False), {"sites": True, "disque": True, "quota": False})
+        self.assertEqual(await post("/api/brief", quoi="bilan"), {"actif": True, "heure": "20:30"})
+        self.assertEqual((await post("/api/brief", quoi="bilan", heure="21:00"))["heure"], "21:00")
+        self.assertEqual((await post("/api/brief"))["heure"], "07:30")
 
     async def test_panne_de_gemini(self):
         self.echec = True
@@ -485,7 +506,7 @@ class BriefTest(unittest.IsolatedAsyncioTestCase):
 
     def brief(self, **k):
         return Brief(self.dossier / "b.json", self.comptes, Agenda(self.telecharger), self.suivi,
-                     self.passerelle, annonces=self.annonces, horloge=lambda: self.t, **k)
+                     self.passerelle, annonces=self.annonces, horloge=lambda: self.t, appeler=FauxPont(), **k)
 
     def relier(self):
         self.comptes.ajouter(Comptes.preparer({"type": "agenda", "url": "https://calendar.google.com/x"}))

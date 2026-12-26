@@ -14,12 +14,14 @@
 <script type="module" src="/comptes.js"></script>
 <script type="module" src="/sessions.js"></script>
 <script type="module" src="/machines.js"></script>
+<script type="module" src="/souvenirs.js"></script>
 </head>
 <body data-etat="arret">
 <header>
   <h1>Jarvis</h1>
   <p id="etat" role="status">À l'arrêt</p>
   <label class="bascule"><input type="checkbox" id="eveil"> <span>Écouter « Hey Jarvis »</span></label>
+  <button id="ouvrir-souvenirs" type="button">Mémoire</button>
   <button id="ouvrir-comptes" type="button">Comptes</button>
 </header>
 <main>
@@ -30,11 +32,17 @@
     <div id="radio" hidden><span id="radio-titre"></span><button id="radio-pause" type="button">Pause</button><button id="radio-arret" type="button">Arrêter</button></div>
   </section>
   <section class="fil" aria-label="Conversation">
-    <ol id="fil"><li class="vide">Essaie : « qu'est-ce qui tourne en ce moment ? », « quelles machines sont en ligne ? », « fais-moi le brief », « lis-moi mes courriels non lus », « qu'ai-je demain ? », « quels projets ont du code à pousser ? », « mets France Inter ».</li></ol>
+    <ol id="fil"><li class="vide">Essaie : « qu'est-ce qui tourne en ce moment ? », « quelles machines sont en ligne ? », « fais-moi le brief », « lis-moi mes courriels non lus », « qu'ai-je demain ? », « où en était CCS ? », « pourquoi ce PC ne répond pas ? », « trouve-moi un frigo à moins de 100 000 », « cette nuit, lance les tests de Jarvis », « mode travail ».</li></ol>
     <form id="saisie">
       <input id="texte" type="text" autocomplete="off" placeholder="Ou écris à Jarvis" aria-label="Message">
       <button type="submit">Envoyer</button>
     </form>
+    <div class="montrer">
+      <button id="photo" type="button">Montrer une photo</button>
+      <button id="ecran" type="button">Montrer l'écran</button>
+      <small>L'image est envoyée à Google (Gemini).</small>
+      <input id="fichier" type="file" accept="image/*" hidden>
+    </div>
   </section>
   <section class="cartes" aria-label="Sessions, machines et cartes">
     <div id="panneau-sessions">
@@ -59,12 +67,20 @@
   <p class="info">Jarvis lit, sans rien modifier ni envoyer. Ce qu'il lit passe par Google (Gemini).</p>
   <ul id="liste-comptes"></ul>
   <p id="etat-comptes" role="status"></p>
-  <form id="reglage-brief">
+  <form id="reglage-brief" class="reglage">
     <h3>Brief du matin</h3>
     <p class="info">Jarvis annonce le nombre de rendez-vous, de courriels à lire et les sessions finies dans la nuit. Le détail vient quand tu dis « fais-moi le brief ».</p>
     <div class="rang">
       <label class="case"><input id="brief-actif" type="checkbox"> Chaque matin à</label>
       <input id="brief-heure" type="time" required aria-label="Heure du brief">
+    </div>
+  </form>
+  <form id="reglage-bilan" class="reglage">
+    <h3>Bilan du soir</h3>
+    <p class="info">Ce que Claude a fini dans la journée, ce qui attend ta réponse, le nombre de rendez-vous du lendemain.</p>
+    <div class="rang">
+      <label class="case"><input id="bilan-actif" type="checkbox"> Chaque soir à</label>
+      <input id="bilan-heure" type="time" required aria-label="Heure du bilan">
     </div>
   </form>
   <div class="ajouts">
@@ -83,6 +99,25 @@
       <button type="submit" class="fort">Ajouter la boîte</button>
     </form>
   </div>
+</dialog>
+<dialog id="souvenirs" aria-labelledby="titre-souvenirs">
+  <div class="tete"><h2 id="titre-souvenirs">Mémoire</h2><button id="fermer-souvenirs" type="button">Fermer</button></div>
+  <p id="etat-souvenirs" role="status"></p>
+  <h3>Ce que Jarvis sait de toi</h3>
+  <ul id="garde-faits" class="garde"></ul>
+  <h3>Rappels</h3>
+  <ul id="garde-rappels" class="garde"></ul>
+  <h3>Routines</h3>
+  <ul id="garde-routines" class="garde"></ul>
+  <form id="reglage-veille" class="reglage">
+    <h3>Alertes</h3>
+    <p class="info">De 7 h à 22 h. Le reste attend le matin.</p>
+    <div class="rang">
+      <label class="case"><input name="sites" type="checkbox"> Site en panne ou certificat qui expire</label>
+      <label class="case"><input name="disque" type="checkbox"> Disque du serveur presque plein</label>
+      <label class="case"><input name="quota" type="checkbox"> Quota de Claude presque épuisé</label>
+    </div>
+  </form>
 </dialog>
 </body>
 </html>

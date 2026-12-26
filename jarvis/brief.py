@@ -12,12 +12,11 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import courriel, fichier
+from . import ccs, courriel, fichier
 from .agenda import Agenda, AgendaErreur
 from .courriel import CourrielErreur
 
 log = logging.getLogger("jarvis.brief")
-HEURE = "07:30"
 SOIR = dt.time(21)       # la nuit commence la veille à cette heure
 RETARD = 2 * 3600        # serveur arrêté à l'heure dite : plus tard que ça, le brief est sauté
 MAX_RDV, MAX_COURRIELS = 20, 12
@@ -42,16 +41,18 @@ def pluriel(n, un, des):
 
 
 class Brief:
+    TITRE, HEURE = "Brief du matin", "07:30"
+
     def __init__(self, chemin=None, comptes=None, agenda=None, suivi=None, passerelle=None, rappels=None,
-                 annonces=None, fuseau="Africa/Lome", horloge=time.time, recents=courriel.recents):
+                 annonces=None, fuseau="Africa/Lome", horloge=time.time, recents=courriel.recents, appeler=ccs.appeler):
         self.chemin = Path(chemin).expanduser() if chemin else None
         self.comptes, self.agenda = comptes, agenda or Agenda()
         self.suivi, self.passerelle, self.rappels = suivi, passerelle, rappels
         self.annonces, self.fuseau, self.horloge = annonces, ZoneInfo(fuseau), horloge
-        self.recents = recents
+        self.recents, self.appeler = recents, appeler
         r = fichier.lire(self.chemin, {}) if self.chemin else {}
         self.actif = r.get("actif") is not False
-        self.heure = r["heure"] if self._lire_heure(r.get("heure")) else HEURE
+        self.heure = r["heure"] if self._lire_heure(r.get("heure")) else self.HEURE
         self.dernier = str(r.get("dernier", ""))
 
     # ---- réglages ----
@@ -91,6 +92,20 @@ class Brief:
         """Vrai si le brief lit des textes écrits par d'autres."""
         return bool(self._comptes("agenda") or self._comptes("courriel"))
 
+    async def travaux(self, depuis):
+        """Travaux planifiés finis ou en échec depuis `depuis` : [{"projet", "etat"}]."""
+        try:
+            taches = (await self.appeler("tasks.list")).get("tasks") or []
+        except ccs.CcsErreur:
+            return []
+        out = []
+        for t in taches:
+            passage = t if t.get("state") in ("done", "failed") else (t.get("extra") or {}).get("last_run") or {}
+            if (passage.get("finished") or 0) >= depuis:
+                out.append({"projet": str(t.get("cwd") or "").rstrip("/").rpartition("/")[2],
+                            "etat": "fini" if passage.get("state") == "done" else "échec"})
+        return out
+
     async def rassembler(self):
         maintenant = dt.datetime.fromtimestamp(self.horloge(), self.fuseau)
         jour = maintenant.date()
@@ -118,11 +133,26 @@ class Brief:
                          if debut.timestamp() <= x["quand"] < debut.timestamp() + 86400] if self.rappels else [],
              "sessions_terminees": self.suivi.finies(nuit) if self.suivi else [],
              "sessions_en_attente": [s["nom"] for s in sessions if s["etat"] == "waiting"],
-             "erreurs": e1 + e2}
+             "travaux": await self.travaux(nuit), "erreurs": e1 + e2}
         manque = [nom for nom, x in (("agenda", agendas), ("boîte mail", boites)) if not x]
         if manque:
             r["pas_relie"] = manque
         return r
+
+    @staticmethod
+    def sessions_dites(r, quand):
+        """Phrases sur les sessions et les travaux planifiés, communes au matin et au soir."""
+        phrases = []
+        for noms, un, des in (
+                (r["sessions_terminees"], f"Session finie {quand}", f"Sessions finies {quand}"),
+                (r["sessions_en_attente"], "Une session t'attend", "Des sessions t'attendent"),
+                ([t["projet"] for t in r["travaux"] if t["etat"] == "fini"], "Travail planifié fini", "Travaux planifiés finis"),
+                ([t["projet"] for t in r["travaux"] if t["etat"] != "fini"], "Travail planifié en échec",
+                 "Travaux planifiés en échec")):
+            if noms:
+                suite = f" et {len(noms) - 4} autres" if len(noms) > 4 else ""
+                phrases.append(f"{un if len(noms) == 1 else des} : {', '.join(noms[:4])}{suite}")
+        return phrases
 
     @staticmethod
     def resume(r):
@@ -139,12 +169,7 @@ class Brief:
             phrases.append(pluriel(r["nombre_courriels"], "Un courriel à lire", "courriels à lire"))
         if r["rappels"]:
             phrases.append(pluriel(len(r["rappels"]), "Un rappel prévu", "rappels prévus"))
-        for cle, un, des in (("sessions_terminees", "Session finie cette nuit", "Sessions finies cette nuit"),
-                             ("sessions_en_attente", "Une session t'attend", "Des sessions t'attendent")):
-            noms = r[cle]
-            if noms:
-                suite = f" et {len(noms) - 4} autres" if len(noms) > 4 else ""
-                phrases.append(f"{un if len(noms) == 1 else des} : {', '.join(noms[:4])}{suite}")
+        phrases += Brief.sessions_dites(r, "cette nuit")
         if r["erreurs"]:
             phrases.append("Un compte n'a pas pu être lu")
         return ". ".join(phrases) + ". Demande-moi le brief pour le détail." if phrases else ""
@@ -159,11 +184,11 @@ class Brief:
         retard = maintenant.timestamp() - prevu.timestamp()
         if not self.actif or self.dernier == str(jour) or not 0 <= retard < RETARD:
             return False
-        self.dernier = str(jour)              # avant la lecture : jamais deux briefs le même matin
+        self.dernier = str(jour)              # avant la lecture : jamais deux fois le même jour
         self._garder()
         texte = self.resume(await self.rassembler())
         if texte:
-            await self.annonces.publier("Brief du matin", texte)
+            await self.annonces.publier(self.TITRE, texte)
         return bool(texte)
 
     async def tourner(self):
