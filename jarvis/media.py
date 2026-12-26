@@ -25,6 +25,8 @@ def dire(p):
         v["titre"] = " – ".join(x for x in (p["title"], p.get("artist")) if x)
     if p.get("volume") is not None:
         v["volume"] = p["volume"]
+    if p.get("can_next") is False:
+        v["suivant"] = "non proposé par ce lecteur"
     return v
 
 
@@ -106,7 +108,7 @@ class Medias:
         tous = lecteurs((await self.appeler("audio.players"))["devices"])
         if not tous:
             raise ActionErreur("Aucun lecteur joignable. Sur le téléphone : ouvrir l'appli CCS et lui donner "
-                               "l'accès aux notifications (Plus, Son) ; sur un PC Linux : l'agent « ccs audio ».")
+                               "l'accès aux notifications (Plus, Son) ; sur un PC : CCS à jour, allumé et relié au réseau maillé.")
         if commande is None:
             return {"reponse": {"lecteurs": [dire(p) for p in tous]}}
         extra = {"value": valeur(commande, a.get("valeur"))} if commande in ("volume", "seek") else {}
