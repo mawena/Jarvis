@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import ccs, courriel, depots, fichier, media, pratique
+from . import ccs, courriel, depots, fichier, media, pratique, recherche
 from .agenda import MAX as MAX_EVENEMENTS
 from .agenda import Agenda, AgendaErreur
 from .brief import Brief, BriefErreur, tous
@@ -119,6 +119,9 @@ DECLARATIONS = [
     outil("jouer", "Lance une radio en direct, ou cherche une musique ou une vidéo.",
         {"quoi": "nom de la radio, style, titre ou artiste", "genre": "radio, musique ou video"},
         ("quoi", "genre")),
+    outil("chercher_internet", "Cherche sur internet : actualité, météo, sport, prix, horaires, tout fait récent. "
+        "Dis « je cherche » avant de l'appeler : la réponse prend quelques secondes.",
+        {"question": "question complète, avec le lieu et la date si utile"}, ("question",)),
     outil("mettre_en_veille", "Cesse d'écouter jusqu'au prochain « Hey Jarvis ». Quand l'utilisateur dit merci, au revoir ou "
           "te demande d'arrêter d'écouter, sans autre demande dans la phrase."),
     outil("memoriser", "Retient durablement un fait ou une préférence de l'utilisateur.",
@@ -194,7 +197,7 @@ class Outils(Projets, Sessions, Pratique, media.Medias):
     def __init__(self, memoire, appeler=ccs.appeler, horloge=time.monotonic, rappels=None,
                  suivi=None, comptes=None, agenda=None, fuseau="Africa/Lome",
                  passerelle=None, brief=None, machines=None, guet=None, bilan=None, veille=None,
-                 routines=None, annonces=None):
+                 routines=None, annonces=None, cle="~/.config/gemini/cle", chercher=recherche.chercher):
         self.memoire, self.appeler, self.horloge = memoire, appeler, horloge
         self.rappels, self.suivi = rappels, suivi
         self.comptes, self.agenda = comptes, agenda or Agenda()
@@ -204,6 +207,7 @@ class Outils(Projets, Sessions, Pratique, media.Medias):
                                     passerelle=passerelle, rappels=rappels, appeler=appeler)
         self.machines, self.guet, self.veille = machines, guet, veille
         self.routines, self.annonces = routines, annonces
+        self.cle, self.chercher = cle, chercher
         self.passerelle, self.depots = passerelle, depots.Cache(appeler)
         self.fuseau = ZoneInfo(fuseau)
         self.attente = {}  # identifiant → (échéance, action à lancer)
@@ -440,6 +444,12 @@ class Outils(Projets, Sessions, Pratique, media.Medias):
         if "rang" in a:
             params["index"] = a["rang"]
         return await self._destructeur("jarvis.stop_subagent", params)
+
+    async def _chercher_internet(self, a):
+        texte, sources = await self.chercher(self.cle, a["question"])
+        return {"reponse": {"resultat": texte, "sources": list(sources)[:5]},
+                "carte": {"titre": a["question"][:120], "texte": "\n".join([texte, "", *list(sources)[:5]]).strip(),
+                          "lien": next((u for u in sources.values() if u.startswith("https://")), "")}}
 
     async def _mettre_en_veille(self, _a):
         return {"reponse": {"fait": True}}           # la page et l'appli s'en chargent elles-mêmes

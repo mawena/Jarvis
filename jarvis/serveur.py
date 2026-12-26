@@ -49,7 +49,7 @@ def mise_en_route(cfg, memoire):
                              "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": cfg["voix"]}}},
         },
         "systemInstruction": {"parts": [{"text": consigne}]},
-        "tools": [{"functionDeclarations": DECLARATIONS}, {"googleSearch": {}}],
+        "tools": [{"functionDeclarations": DECLARATIONS}],
         "inputAudioTranscription": {},
         "outputAudioTranscription": {},
         "contextWindowCompression": {"slidingWindow": {}},
@@ -116,7 +116,7 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     outils = outils or Outils(memoire, rappels=rappels, suivi=suivi, comptes=comptes,
                               agenda=brief.agenda, fuseau=cfg["fuseau"], passerelle=passerelle, brief=brief,
                               machines=machines, guet=guet, bilan=bilan, veille=veille, routines=routines,
-                              annonces=annonces)
+                              annonces=annonces, cle=cfg["cle"])
 
     async def fond(_app):
         taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(passerelle.tourner()),

@@ -100,7 +100,7 @@ puis révoquer le mot de passe d'application ou réinitialiser l'adresse secrèt
 | Clé | Défaut | Rôle |
 |---|---|---|
 | `voix` | `Charon` | voix Gemini |
-| `modeles` | `gemini-4-live`, `gemini-live-1` | essayés dans l'ordre |
+| `modeles` | `gemini-4-live`, `gemini-3.8-live`, `gemini-2.5-flash-native-audio-latest` | essayés dans l'ordre |
 | `silence_s` | `25` | la conversation se ferme après ce silence |
 | `cadre` | `https://ccs.mawena.cloud` | seul site qui peut afficher la page dans un cadre |
 | `nom`, `langue`, `fuseau`, `socket`, `cle`, `memoire`, `rappels` | | voir `jarvis/config.py` |

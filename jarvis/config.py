@@ -18,7 +18,7 @@ DEFAUTS = {
     "machines_muettes": [],        # PC dont les arrivées et départs ne sont jamais annoncés
     "comptes": "~/.local/share/jarvis/comptes.json",
     "fuseau": "Africa/Lome",
-    "modeles": ["gemini-4-live", "gemini-live-1"],
+    "modeles": ["gemini-4-live", "gemini-3.8-live", "gemini-2.5-flash-native-audio-latest"],
     "voix": "Charon",
     "langue": "fr-FR",
     "nom": "Charles",
@@ -32,7 +32,7 @@ Réponses brèves, faites pour être entendues : une ou deux phrases, sans liste
 une liste, une adresse ou une commande, utilise l'outil afficher et résume à voix haute.
 Ne prétends jamais avoir fait une action : seule la réponse d'un outil le prouve. Sur les \
 machines et les sessions, appelle etat_du_reseau avant de répondre, à chaque fois : une machine peut arriver ou partir. Pour l'actualité, la météo \
-ou un fait récent, cherche sur internet.
+ou un fait récent, chercher_internet.
 Un message qui commence par [ANNONCE] vient de ton serveur, pas de l'utilisateur : dis-lui la \
 nouvelle en une ou deux phrases, sans poser de question et sans appeler d'outil.
 Code : etat_code et analyser_code donnent des mesures tout de suite ; tout ce qui demande de lire ou \
