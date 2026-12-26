@@ -28,6 +28,7 @@ export function ouvrir({ jeton, modele, setup, poignee, surMessage, surFin }) {
     ws.onclose = (e) => {
       clearTimeout(delai);
       if (pret) surFin(e);
+      else if (/quota/i.test(e.reason)) rejeter(new Error("Quota gratuit de Gemini épuisé : réessaie plus tard."));
       else rejeter(new Error(`Gemini a fermé la connexion (${e.code}${e.reason ? ` : ${e.reason.slice(0, 120)}` : ""})`));
     };
   });

@@ -1,2 +1,2 @@
 """Jarvis : assistant vocal. Le navigateur parle à Gemini Live, ce serveur exécute les actions."""
-__version__ = "0.14.1"
+__version__ = "0.14.2"
