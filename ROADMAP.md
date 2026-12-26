@@ -48,4 +48,5 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 - [x] Mémoire, rappels et routines à relire et effacer ; photo ou écran montré à Jarvis
 - [x] « Merci » ou « arrête de m'écouter » : retour en veille jusqu'à « Hey Jarvis » (0.14.1)
 - [x] Recherche internet séparée de la conversation : son quota vide ne rend plus Jarvis muet (0.14.2)
+- [x] Musique et vidéo des PC : lecteurs annoncés d'office, « suivant » impossible dit clairement (0.14.3, CCS 2.40.0)
 - [ ] Essai réel à la voix, photo comprise, avec `gemini-4-live`

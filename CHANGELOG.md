@@ -6,6 +6,12 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.14.3] - 2026-12-26
+
+### Corrigé
+- « Suivant » : Jarvis sait quand le lecteur ne le propose pas, et le dit au lieu d'annoncer l'ordre envoyé.
+- Message plus juste quand aucun PC n'annonce ses lecteurs (CCS 2.40.0 les annonce sans réglage).
+
 ## [0.14.2] - 2026-12-26
 
 ### Corrigé

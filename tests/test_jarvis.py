@@ -414,6 +414,8 @@ class PiloteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.envoyes("audio.control"), [
             {"device": "pixel", "player": "sp", "command": "volume", "value": "+10"},
             {"device": "pixel", "player": "yt", "command": "play"}])
+        self.assertEqual(media.dire({"appareil_nom": "PC", "name": "Chrome", "status": "Paused", "can_next": False})["suivant"],
+                         "non proposé par ce lecteur")
         self.assertEqual((media.valeur("seek", "-15"), media.valeur("volume", "40")), ("-15", 40))
         r = await self.outil("jouer", quoi="Angélique Kidjo", genre="musique")
         self.assertEqual(r["carte"]["lien"], "https://music.youtube.com/search?q=Ang%C3%A9lique%20Kidjo")
