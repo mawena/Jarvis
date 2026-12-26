@@ -10,6 +10,8 @@ DEFAUTS = {
     "rappels": "~/.local/share/jarvis/rappels.json",
     "suivi": "~/.local/share/jarvis/suivi.json",
     "brief": "~/.local/share/jarvis/brief.json",
+    "machines": "~/.local/share/jarvis/machines.json",
+    "machines_muettes": [],        # PC dont les arrivées et départs ne sont jamais annoncés
     "comptes": "~/.local/share/jarvis/comptes.json",
     "fuseau": "Africa/Lome",
     "modeles": ["gemini-4-live", "gemini-live-1"],

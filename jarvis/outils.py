@@ -47,6 +47,8 @@ DECLARATIONS = [
     _fn("etat_du_reseau", "État à la seconde des machines du réseau maillé (en ligne ou non, "
         "liaison, charge, dernière présence), des sessions Claude Code en cours, de leurs sous-agents et "
         "des travaux distants. À rappeler à chaque question : l'état change."),
+    _fn("annoncer_machines", "Annoncer ou non quand un PC du réseau tombe ou revient.",
+        {"actif": "oui ou non"}, ("actif",)),
     _fn("lancer_claude", "Confie un travail à Claude Code (code, fichiers, serveur, recherche "
         "longue) dans un projet. Travail en arrière-plan, visible dans CCS ; sa fin est annoncée "
         "toute seule.",
@@ -187,13 +189,13 @@ class Outils(Projets, Sessions, media.Medias):
 
     def __init__(self, memoire, appeler=ccs.appeler, horloge=time.monotonic, rappels=None,
                  suivi=None, comptes=None, agenda=None, fuseau="Africa/Lome",
-                 passerelle=None, brief=None, machines=None):
+                 passerelle=None, brief=None, machines=None, guet=None):
         self.memoire, self.appeler, self.horloge = memoire, appeler, horloge
         self.rappels, self.suivi = rappels, suivi
         self.comptes, self.agenda = comptes, agenda or Agenda()
         self.brief = brief or Brief(comptes=comptes, agenda=self.agenda, suivi=suivi, fuseau=fuseau,
                                     passerelle=passerelle, rappels=rappels)
-        self.machines = machines
+        self.machines, self.guet = machines, guet
         self.passerelle, self.depots = passerelle, depots.Cache(appeler)
         self.fuseau = ZoneInfo(fuseau)
         self.attente = {}  # identifiant → (échéance, action à lancer)
@@ -275,6 +277,10 @@ class Outils(Projets, Sessions, media.Medias):
             if self.machines.panne:
                 r["erreurs"] = [*r["erreurs"], self.machines.panne]
         return {"reponse": r}
+
+    async def _annoncer_machines(self, a):
+        self.guet.regler(a["actif"].lower() in ("oui", "true", "1"))
+        return {"reponse": {"annonces_des_machines": "oui" if self.guet.actif else "non"}}
 
     async def _lancer_claude(self, a, titre="Claude travaille sur {}"):
         params = {"project": a["projet"], "message": a["consigne"]}
