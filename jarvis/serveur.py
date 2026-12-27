@@ -19,24 +19,27 @@ from .bilan import Bilan
 from .brief import Brief, BriefErreur
 from .comptes import CompteErreur, Comptes
 from .courriel import CourrielErreur
+from .erreurs import ActionErreur
 from .guet import Guet
 from .machines import Machines
+from .messages import Messages
 from .outils import DECLARATIONS, Memoire, Outils
 from .passerelle import Passerelle
 from .rappels import Rappels
 from .routines import Routines
 from .suivi import MODES, Suivi
 from .veille import SUJETS, Veille
+from .voix import Voix
 
 ANNONCES = web.AppKey("annonces", Annonces)
 CADRE = web.AppKey("cadre", str)          # seul site autorisé à afficher la page dans un cadre
 WEB = Path(__file__).resolve().parent.parent / "web"
 CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; "
-       "connect-src 'self' wss://generativelanguage.googleapis.com; img-src 'self' data:; media-src https:; "
+       "connect-src 'self' wss://generativelanguage.googleapis.com; img-src 'self' data:; media-src 'self' https:; "
        "style-src 'self'; base-uri 'none'; frame-ancestors {cadre}; form-action 'none'")
 
 
-def mise_en_route(cfg, memoire):
+def mise_en_route(cfg, memoire, voix):
     """Le message `setup` de Gemini Live ; le navigateur y ajoute le modèle et l'heure."""
     faits = memoire.lire()
     consigne = config.CONSIGNE.format(
@@ -46,7 +49,7 @@ def mise_en_route(cfg, memoire):
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {"languageCode": cfg["langue"],
-                             "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": cfg["voix"]}}},
+                             "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voix}}},
         },
         "systemInstruction": {"parts": [{"text": consigne}]},
         "tools": [{"functionDeclarations": DECLARATIONS}],
@@ -107,8 +110,9 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     machines = machines or Machines(lambda: passerelle.reseau.get("machines") or (), charges=passerelle.charges)
     guet = Guet(machines, annonces, cfg["machines"], cfg["machines_muettes"], cfg["fuseau"])
     comptes = Comptes(cfg["comptes"])
+    messages, voix = Messages(), Voix(cfg["choix_voix"], cfg["voix"])
     brief = Brief(cfg["brief"], comptes, suivi=suivi, passerelle=passerelle, rappels=rappels,
-                  annonces=annonces, fuseau=cfg["fuseau"])
+                  annonces=annonces, fuseau=cfg["fuseau"], messages=messages, nom=cfg["nom"])
     bilan = Bilan(cfg["bilan"], comptes, agenda=brief.agenda, suivi=suivi, passerelle=passerelle, rappels=rappels,
                   annonces=annonces, fuseau=cfg["fuseau"])
     veille = Veille(annonces, cfg["veille"], fuseau=cfg["fuseau"], ignores=cfg["sites_ignores"])
@@ -116,7 +120,7 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     outils = outils or Outils(memoire, rappels=rappels, suivi=suivi, comptes=comptes,
                               agenda=brief.agenda, fuseau=cfg["fuseau"], passerelle=passerelle, brief=brief,
                               machines=machines, guet=guet, bilan=bilan, veille=veille, routines=routines,
-                              annonces=annonces, cle=cfg["cle"])
+                              annonces=annonces, messages=messages, voix=voix, cle=cfg["cle"])
 
     async def fond(_app):
         taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(passerelle.tourner()),
@@ -136,7 +140,8 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
             return web.json_response({"erreur": str(e)}, status=502)
         return web.json_response({"jeton": t, "modeles": cfg["modeles"],
                                   "silence_s": cfg["silence_s"], "version": __version__,
-                                  "setup": mise_en_route(cfg, memoire)},
+                                  "voix": voix.nom,
+                                  "setup": mise_en_route(cfg, memoire, voix.nom)},
                                  headers={"Cache-Control": "no-store"})
 
     async def outil(request):
@@ -219,6 +224,24 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
         except BriefErreur as e:
             return web.json_response({"erreur": str(e)}, status=400)
 
+    async def recevoir_messages(request):
+        """Notifications de messages lues par l'appli Android, à la demande de l'utilisateur."""
+        messages.recevoir(await _corps(request))
+        return web.json_response({})
+
+    async def etat_messages(_request):
+        return web.json_response(messages.vue())
+
+    async def choisir_voix(request):
+        """Sans `voix` dans la demande : la liste et le choix actuel."""
+        nom = (await _corps(request)).get("voix")
+        try:
+            if isinstance(nom, str):
+                voix.choisir(nom)
+        except ActionErreur as e:
+            return web.json_response({"erreur": str(e)}, status=400)
+        return web.json_response(voix.vue())
+
     async def regler_veille(request):
         d = await _corps(request)
         if d.get("sujet") in SUJETS and isinstance(d.get("actif"), bool):
@@ -248,7 +271,7 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     async def accueil(_request):
         return web.FileResponse(WEB / "index.html")
 
-    app = web.Application(middlewares=[protection], client_max_size=64 * 1024)
+    app = web.Application(middlewares=[protection], client_max_size=256 * 1024)
     app.router.add_post("/api/session", session)
     app.router.add_post("/api/outil", outil)
     app.router.add_post("/api/confirmer", confirmer)
@@ -262,6 +285,9 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     app.router.add_post("/api/comptes/retirer", retirer_compte)
     app.router.add_post("/api/brief", regler_brief)
     app.router.add_post("/api/veille", regler_veille)
+    app.router.add_post("/api/messages", recevoir_messages)
+    app.router.add_post("/api/messages/etat", etat_messages)
+    app.router.add_post("/api/voix", choisir_voix)
     app.router.add_post("/api/souvenirs", souvenirs)
     app.router.add_post("/api/image", image)
     app.router.add_get("/", accueil)

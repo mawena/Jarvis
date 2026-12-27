@@ -9,6 +9,11 @@ def plat(texte):
     return re.sub(r"[^a-z0-9]+", "", t)
 
 
+def sans_accent(texte):
+    """Minuscules sans accent, espaces et ponctuation gardés."""
+    return unicodedata.normalize("NFKD", str(texte or "").replace("’", "'")).encode("ascii", "ignore").decode().lower()
+
+
 def choisir(dit, elements, noms):
     """Éléments qui ressemblent le plus à ce qui a été dit (aucun, un, ou plusieurs à égalité)."""
     q = plat(dit)

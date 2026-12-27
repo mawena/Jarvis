@@ -60,14 +60,17 @@ dialog h2 { margin: 0; }
 dialog h3 { margin: 0; font-size: 15px; }
 dialog form h3 + .info { margin: 0; }
 .tete { display: flex; align-items: center; justify-content: space-between; }
-.info, #etat-comptes, #etat-souvenirs { color: var(--muted); font-size: 13.5px; }
+.info, #etat-comptes, #etat-souvenirs, #etat-voix { color: var(--muted); font-size: 13.5px; }
 .info a { color: var(--fg); }
-#etat-comptes:empty, #etat-souvenirs:empty { display: none; }
-#etat-comptes.rate, #etat-souvenirs.rate { color: var(--erreur); }
+#etat-comptes:empty, #etat-souvenirs:empty, #etat-voix:empty { display: none; }
+#etat-comptes.rate, #etat-souvenirs.rate, #etat-voix.rate { color: var(--erreur); }
 #liste-comptes, .garde { list-style: none; margin: 0 0 16px; padding: 0; }
 #liste-comptes li, .garde li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 #liste-comptes div, .garde div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #liste-comptes small, .garde small { display: block; color: var(--muted); }
+.ajouts .voix label { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 44px; cursor: pointer; }
+.voix input[type="radio"] { flex: none; width: 20px; min-height: 20px; height: 20px; padding: 0; accent-color: var(--fg); }
+#etat-messages { margin: 0; font-size: 13.5px; }
 .reglage { display: grid; gap: 8px; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .reglage .rang { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .reglage .case { display: flex; align-items: center; gap: 8px; min-height: 44px; }
@@ -125,6 +128,9 @@ select { min-height: 44px; padding: 0 8px; border-radius: 8px; border: 1px solid
   body { height: auto; min-height: 100dvh; }
   header { flex-wrap: wrap; gap: 4px 8px; padding: 8px 16px; }
   header button { padding: 0 12px; }
+  h1 { margin-right: auto; }
+  #etat { order: 1; flex: 1 0 20%; }
+  .bascule { order: 1; }
   #etat { white-space: nowrap; overflow: hidden; }
   .bascule { width: 100%; order: 1; }
   main { display: block; }

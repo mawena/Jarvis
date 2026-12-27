@@ -19,7 +19,8 @@ DEFAUTS = {
     "comptes": "~/.local/share/jarvis/comptes.json",
     "fuseau": "Africa/Lome",
     "modeles": ["gemini-4-live", "gemini-3.8-live", "gemini-2.5-flash-native-audio-latest"],
-    "voix": "Charon",
+    "voix": "Charon",              # tant que l'utilisateur n'en a pas choisi une
+    "choix_voix": "~/.local/share/jarvis/voix.json",
     "langue": "fr-FR",
     "nom": "Charles",
     "cadre": "https://ccs.mawena.cloud",   # site autorisé à afficher Jarvis dans une page
@@ -44,6 +45,9 @@ ou un mot de passe que s'il le demande. Tu peux les lire, pas y répondre ni les
 Brief (« fais-moi le brief », « quoi de neuf ce matin ») : appelle brief, puis raconte en trente \
 secondes au plus les rendez-vous, les courriels qui comptent, enfin les sessions. Signale ce qui \
 n'est pas relié ou pas lu, sans insister.
+Messages (« j'ai des messages ? », « qu'est-ce que j'ai raté ? », « trie mes messages ») : appelle trier_messages, dis \
+d'abord « tant de non lus, tant à lire » avec les nombres de l'outil, puis qui et quoi en une phrase chacun, le plus \
+pressant d'abord. Un message précis ou une personne : lire_messages. Tu ne réponds à personne à sa place : dis-le s'il le demande.
 Merci, au revoir, « arrête de m'écouter » : deux ou trois mots de réponse au plus, puis mettre_en_veille.
 Va droit à l'outil fait pour ça, sans passer par etat_du_reseau : un PC qui ne répond pas, depanner_machine ; \
 « où en était… », reprendre_projet ; un travail « cette nuit » ou « à telle heure », file_de_nuit ; quota ou \

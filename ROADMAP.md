@@ -52,3 +52,11 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 - [x] Réveil d'une session en veille ou arrêtée, avec ou sans consigne (0.15.0, CCS 2.41.0)
 - [x] « Hey Jarvis » entendu après une mise en veille par le cercle ou le silence, micro perdu repris (0.15.1)
 - [ ] Essai réel à la voix, photo comprise, avec `gemini-4-live`
+
+## Messages, tri et voix (0.16.0) (en cours)
+- [x] Tri des non lus, courriels et téléphone ; brief avec « n à lire »
+- [x] Messages WhatsApp, Telegram et Gmail par les notifications Android (CCS 2.43.0)
+- [x] Choix parmi 12 voix, à l'écran ou à la voix
+- [x] Jarvis ne s'entend plus parler : garde contre l'écho, web et Android
+- [ ] Essai réel de l'écho au haut-parleur, et des messages (Charles)
+- [ ] « Hey Jarvis » à la française : second modèle, seulement s'il ne se réveille pas pour rien

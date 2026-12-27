@@ -64,9 +64,17 @@ for (const [quoi, [oui, non]] of Object.entries(ANNONCES)) {
     } catch (e) { dire(e.message, true); }
   });
 }
+// des nombres seulement : le texte des messages n'arrive jamais jusqu'à la page
+function montrerMessages({ vu, applis }) {
+  const noms = Object.entries(applis);
+  $("etat-messages").textContent = !vu ? "Aucun téléphone relié."
+    : `Relié, dernière nouvelle le ${new Date(vu * 1000).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}. `
+      + (noms.length ? `Non lus : ${noms.map(([n, k]) => `${n} ${k}`).join(", ")}.` : "Rien à lire.");
+}
+
 $("fermer-comptes").onclick = () => $("comptes").close();
 $("ouvrir-comptes").onclick = async () => {
   dire("");
   $("comptes").showModal();
-  try { montrer(await api("/api/comptes")); for (const quoi of Object.keys(ANNONCES)) montrerHeure(quoi, await api("/api/brief", { quoi })); } catch (e) { dire(e.message, true); }
+  try { montrer(await api("/api/comptes")); montrerMessages(await api("/api/messages/etat")); for (const quoi of Object.keys(ANNONCES)) montrerHeure(quoi, await api("/api/brief", { quoi })); } catch (e) { dire(e.message, true); }
 };
