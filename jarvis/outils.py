@@ -22,12 +22,14 @@ from .courriel import CourrielErreur
 from .declarer import outil
 from .erreurs import ActionErreur
 from .machines import resume as resume_machines
+from .noms import plat
 from .passerelle import vue
 from .pratique import Pratique
 from .projets import TRAVAUX, Projets, creneau
 from .rappels import RappelErreur
 from .sessions import Sessions
 from .suivi import demande_dite
+from .voix import VOIX, Voix
 
 DELAI_CONFIRMATION = 90
 MAX_QUESTION = 400       # lisible en entier dans une notification : rien ne se cache à la fin
@@ -73,6 +75,12 @@ DECLARATIONS = [
          "boite": "facultatif : morceau de l'adresse de la boîte"}),
     outil("lire_courriel", "Texte d'un courriel, pour le résumer à voix haute.",
         {"id": "identifiant donné par lister_courriels"}, ("id",)),
+    outil("trier_messages", "Trie tout ce qui n'est pas lu, courriels et messages du téléphone (WhatsApp, Telegram…) : "
+        "combien au total, et seulement ceux qui méritent l'attention."),
+    outil("lire_messages", "Messages reçus sur le téléphone (WhatsApp, Telegram…) depuis deux jours, lus compris.",
+        {"de": "facultatif : personne ou groupe", "appli": "facultatif : WhatsApp, Telegram…"}),
+    outil("changer_voix", "Change la voix de Jarvis, dès la prochaine conversation.",
+        {"voix": "un nom (" + ", ".join(VOIX) + ") ou une description : femme, homme, grave, douce…"}, ("voix",)),
     outil("lire_agenda", "Rendez-vous de l'agenda entre deux dates incluses (aujourd'hui par défaut).",
         {"du": "AAAA-MM-JJ", "au": "AAAA-MM-JJ, 31 jours au plus après du"}),
     outil("brief", "Brief du matin : rendez-vous et rappels du jour, courriels à lire, sessions Claude finies "
@@ -202,16 +210,17 @@ class Outils(Projets, Sessions, Pratique, media.Medias):
     def __init__(self, memoire, appeler=ccs.appeler, horloge=time.monotonic, rappels=None,
                  suivi=None, comptes=None, agenda=None, fuseau="Africa/Lome",
                  passerelle=None, brief=None, machines=None, guet=None, bilan=None, veille=None,
-                 routines=None, annonces=None, cle="~/.config/gemini/cle", chercher=recherche.chercher):
+                 routines=None, annonces=None, messages=None, voix=None, cle="~/.config/gemini/cle", chercher=recherche.chercher):
         self.memoire, self.appeler, self.horloge = memoire, appeler, horloge
         self.rappels, self.suivi = rappels, suivi
         self.comptes, self.agenda = comptes, agenda or Agenda()
         self.brief = brief or Brief(comptes=comptes, agenda=self.agenda, suivi=suivi, fuseau=fuseau,
-                                    passerelle=passerelle, rappels=rappels, appeler=appeler)
+                                    passerelle=passerelle, rappels=rappels, appeler=appeler, messages=messages)
         self.bilan = bilan or Bilan(comptes=comptes, agenda=self.agenda, suivi=suivi, fuseau=fuseau,
                                     passerelle=passerelle, rappels=rappels, appeler=appeler)
         self.machines, self.guet, self.veille = machines, guet, veille
         self.routines, self.annonces = routines, annonces
+        self.messages, self.voix = self.brief.messages, voix or Voix()
         self.cle, self.chercher = cle, chercher
         self.passerelle, self.depots = passerelle, depots.Cache(appeler)
         self.fuseau = ZoneInfo(fuseau)
@@ -399,6 +408,33 @@ class Outils(Projets, Sessions, Pratique, media.Medias):
             raise CompteErreur("Identifiant inconnu : appelle d'abord lister_courriels.")
         self._se_mefier()
         return {"reponse": await asyncio.to_thread(courriel.lire, compte, uid)}
+
+    async def _trier_messages(self, _a):
+        if not (self.comptes and self.comptes.de_type("courriel")) and self.messages.vu is None:
+            raise CompteErreur("Rien n'est relié : ajouter une boîte mail (bouton Comptes), ou activer « Lire mes messages » "
+                               "dans l'appli CCS du téléphone Android, écran Jarvis.")
+        self._se_mefier()
+        tri, erreurs = await self.brief.trier()
+        return {"reponse": {**tri, "messages": tri["messages"][:12], "erreurs": erreurs,
+                            **({} if self.messages.vu else {"pas_relie": "messages du téléphone"})}}
+
+    async def _lire_messages(self, a):
+        if self.messages.vu is None:
+            raise CompteErreur("Le téléphone n'a rien envoyé : activer « Lire mes messages » dans l'appli CCS Android, écran Jarvis.")
+        self._se_mefier()
+        de, appli = plat(a.get("de", "")), plat(a.get("appli", ""))
+        fils = [f for f in self.messages.liste(lus=True)
+                if appli in plat(f["appli"]) and (de in plat(f["nom"]) or any(de in plat(m["de"]) for m in f["messages"]))]
+        return {"reponse": {"total": len(fils), "conversations": [
+            {"appli": f["appli"], "nom": f["nom"], "groupe": f["groupe"], "lu": f["lu"], "messages": [
+                {"de": m["de"], "texte": m["texte"],
+                 "heure": dt.datetime.fromtimestamp(m["quand"], self.fuseau).strftime("%d/%m %H:%M")}
+                for m in f["messages"][-10:]]} for f in fils[:10]]}}
+
+    async def _changer_voix(self, a):
+        nom = self.voix.choisir(a["voix"])
+        return {"reponse": {"voix": nom, "quand": "dès la prochaine conversation"},
+                "carte": {"titre": f"Voix : {nom}", "texte": " ".join(VOIX[nom])}}
 
     async def _lire_agenda(self, a):
         agendas = self._relies("agenda", "Aucun agenda relié")

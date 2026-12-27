@@ -532,7 +532,7 @@ class BriefTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await b.verifier())
         self.assertFalse(await self.brief().verifier())     # redémarrage le même matin
         [a] = self.annonces.liste
-        self.assertEqual(a["texte"], "2 rendez-vous aujourd'hui, le premier à 08:00. 2 courriels à lire. "
+        self.assertEqual(a["texte"], "2 rendez-vous aujourd'hui, le premier à 08:00. 7 messages non lus, 1 à lire. "
                          "Session finie cette nuit : Navi. Une session t'attend : Hangar. "
                          "Demande-moi le brief pour le détail.")
 

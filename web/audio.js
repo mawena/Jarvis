@@ -1,9 +1,14 @@
 // Micro et haut-parleur. La lecture s'arrête net quand on coupe la parole à Jarvis.
+import { Garde, niveauDe } from "./garde.js";
+
+const PAS = 1920;            // 80 ms de sa voix
+
 export class Audio16 {
   constructor(surBloc) {
     this.surBloc = surBloc;
     this.sources = new Set();
     this.fin = 0;
+    this.garde = new Garde();
   }
 
   // Haut-parleur seul. Le contexte est gardé : après un premier geste, une annonce peut parler.
@@ -64,6 +69,10 @@ export class Audio16 {
     s.connect(this.sortie);
     this.fin = Math.max(this.fin, this.ctx.currentTime + 0.03);
     s.start(this.fin);
+    for (let i = 0; i < pcm.length; i += PAS) {
+      const m = pcm.subarray(i, i + PAS), t = this.fin + i / 24000;
+      this.garde.sortie(niveauDe(m), t, t + m.length / 24000);
+    }
     this.fin += tampon.duration;
     this.sources.add(s);
     s.onended = () => this.sources.delete(s);
@@ -72,8 +81,12 @@ export class Audio16 {
   couper() {
     for (const s of this.sources) s.stop();
     this.sources.clear();
+    if (this.ctx) this.garde.couper(this.ctx.currentTime);
     this.fin = 0;
   }
+
+  // Ce que le micro peut transmettre : jamais la voix de Jarvis lui-même.
+  sansEcho(pcm) { return this.garde.filtrer(pcm, this.ctx.currentTime); }
 
   get parle() { return this.sources.size > 0; }
 

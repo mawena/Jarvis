@@ -15,12 +15,14 @@
 <script type="module" src="/sessions.js"></script>
 <script type="module" src="/machines.js"></script>
 <script type="module" src="/souvenirs.js"></script>
+<script type="module" src="/voix.js"></script>
 </head>
 <body data-etat="arret">
 <header>
   <h1>Jarvis</h1>
   <p id="etat" role="status">À l'arrêt</p>
   <label class="bascule"><input type="checkbox" id="eveil"> <span>Écouter « Hey Jarvis »</span></label>
+  <button id="ouvrir-voix" type="button">Voix</button>
   <button id="ouvrir-souvenirs" type="button">Mémoire</button>
   <button id="ouvrir-comptes" type="button">Comptes</button>
 </header>
@@ -32,7 +34,7 @@
     <div id="radio" hidden><span id="radio-titre"></span><button id="radio-pause" type="button">Pause</button><button id="radio-arret" type="button">Arrêter</button></div>
   </section>
   <section class="fil" aria-label="Conversation">
-    <ol id="fil"><li class="vide">Essaie : « qu'est-ce qui tourne en ce moment ? », « quelles machines sont en ligne ? », « fais-moi le brief », « lis-moi mes courriels non lus », « qu'ai-je demain ? », « où en était CCS ? », « pourquoi ce PC ne répond pas ? », « trouve-moi un frigo à moins de 100 000 », « cette nuit, lance les tests de Jarvis », « mode travail ».</li></ol>
+    <ol id="fil"><li class="vide">Essaie : « qu'est-ce qui tourne en ce moment ? », « quelles machines sont en ligne ? », « trie mes messages », « fais-moi le brief », « lis-moi mes courriels non lus », « qu'ai-je demain ? », « où en était CCS ? », « pourquoi ce PC ne répond pas ? », « trouve-moi un frigo à moins de 100 000 », « cette nuit, lance les tests de Jarvis », « mode travail ».</li></ol>
     <form id="saisie">
       <input id="texte" type="text" autocomplete="off" placeholder="Ou écris à Jarvis" aria-label="Message">
       <button type="submit">Envoyer</button>
@@ -67,9 +69,14 @@
   <p class="info">Jarvis lit, sans rien modifier ni envoyer. Ce qu'il lit passe par Google (Gemini).</p>
   <ul id="liste-comptes"></ul>
   <p id="etat-comptes" role="status"></p>
+  <div class="reglage">
+    <h3>Messages du téléphone</h3>
+    <p class="info">WhatsApp, Telegram et Gmail, lus dans les notifications du téléphone Android. À activer dans l'appli CCS : Jarvis, puis « Lire mes messages ». Gardés 48 heures en mémoire, jamais écrits sur le disque. L'iPhone ne le permet pas.</p>
+    <p id="etat-messages" role="status"></p>
+  </div>
   <form id="reglage-brief" class="reglage">
     <h3>Brief du matin</h3>
-    <p class="info">Jarvis annonce le nombre de rendez-vous, de courriels à lire et les sessions finies dans la nuit. Le détail vient quand tu dis « fais-moi le brief ».</p>
+    <p class="info">Jarvis annonce le nombre de rendez-vous, de messages non lus et à lire, et les sessions finies dans la nuit. Le détail vient quand tu dis « fais-moi le brief ».</p>
     <div class="rang">
       <label class="case"><input id="brief-actif" type="checkbox"> Chaque matin à</label>
       <input id="brief-heure" type="time" required aria-label="Heure du brief">
@@ -98,6 +105,15 @@
       <label>Mot de passe d'application<input name="mdp" type="password" autocomplete="off" required></label>
       <button type="submit" class="fort">Ajouter la boîte</button>
     </form>
+  </div>
+</dialog>
+<dialog id="voix" aria-labelledby="titre-voix">
+  <div class="tete"><h2 id="titre-voix">Voix</h2><button id="fermer-voix" type="button">Fermer</button></div>
+  <p class="info">La même sur la page et dans l'appli Android. Tu peux aussi dire « prends une voix de femme » ou « une voix plus grave ».</p>
+  <p id="etat-voix" role="status"></p>
+  <div class="ajouts">
+    <section><h3>Voix d'homme</h3><ul id="voix-homme" class="garde voix"></ul></section>
+    <section><h3>Voix de femme</h3><ul id="voix-femme" class="garde voix"></ul></section>
   </div>
 </dialog>
 <dialog id="souvenirs" aria-labelledby="titre-souvenirs">

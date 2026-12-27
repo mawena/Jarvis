@@ -14,12 +14,15 @@ from zoneinfo import ZoneInfo
 
 from . import ccs, courriel, fichier
 from .agenda import Agenda, AgendaErreur
+from .comptes import GMAIL
 from .courriel import CourrielErreur
+from .messages import Messages
+from .tri import trier
 
 log = logging.getLogger("jarvis.brief")
 SOIR = dt.time(21)       # la nuit commence la veille à cette heure
 RETARD = 2 * 3600        # serveur arrêté à l'heure dite : plus tard que ça, le brief est sauté
-MAX_RDV, MAX_COURRIELS = 20, 12
+MAX_RDV, MAX_MESSAGES = 20, 12
 
 
 class BriefErreur(ValueError):
@@ -44,12 +47,14 @@ class Brief:
     TITRE, HEURE = "Brief du matin", "07:30"
 
     def __init__(self, chemin=None, comptes=None, agenda=None, suivi=None, passerelle=None, rappels=None,
-                 annonces=None, fuseau="Africa/Lome", horloge=time.time, recents=courriel.recents, appeler=ccs.appeler):
+                 annonces=None, fuseau="Africa/Lome", horloge=time.time, recents=courriel.recents, appeler=ccs.appeler,
+                 messages=None, nom=""):
         self.chemin = Path(chemin).expanduser() if chemin else None
         self.comptes, self.agenda = comptes, agenda or Agenda()
         self.suivi, self.passerelle, self.rappels = suivi, passerelle, rappels
         self.annonces, self.fuseau, self.horloge = annonces, ZoneInfo(fuseau), horloge
         self.recents, self.appeler = recents, appeler
+        self.messages, self.nom = messages if messages is not None else Messages(), nom
         r = fichier.lire(self.chemin, {}) if self.chemin else {}
         self.actif = r.get("actif") is not False
         self.heure = r["heure"] if self._lire_heure(r.get("heure")) else self.HEURE
@@ -90,7 +95,7 @@ class Brief:
     @property
     def externe(self):
         """Vrai si le brief lit des textes écrits par d'autres."""
-        return bool(self._comptes("agenda") or self._comptes("courriel"))
+        return bool(self._comptes("agenda") or self._comptes("courriel") or self.messages.fils)
 
     async def travaux(self, depuis):
         """Travaux planifiés finis ou en échec depuis `depuis` : [{"projet", "etat"}]."""
@@ -106,6 +111,18 @@ class Brief:
                             "etat": "fini" if passage.get("state") == "done" else "échec"})
         return out
 
+    async def trier(self):
+        """Non lus des dernières 24 heures, courriels et téléphone : (tri, erreurs)."""
+        boites = self._comptes("courriel")
+        depuis = dt.datetime.fromtimestamp(self.horloge(), self.fuseau) - dt.timedelta(hours=24)
+
+        async def une(c):
+            return {"boite": c["nom"], **await asyncio.to_thread(self.recents, c, depuis)}
+        lus, erreurs = await tous(une(c) for c in boites)
+        # une boîte Gmail reliée : ses notifications compteraient deux fois
+        sans = ("Gmail",) if any(c["serveur"] == GMAIL for c in boites) else ()
+        return trier(lus, self.messages.liste(sans=sans), self.nom), erreurs
+
     async def rassembler(self):
         maintenant = dt.datetime.fromtimestamp(self.horloge(), self.fuseau)
         jour = maintenant.date()
@@ -113,22 +130,18 @@ class Brief:
         nuit = dt.datetime.combine(jour - dt.timedelta(days=1), SOIR, self.fuseau).timestamp()
         agendas, boites = self._comptes("agenda"), self._comptes("courriel")
 
-        async def une(c):
-            return {"boite": c["nom"],
-                    **await asyncio.to_thread(self.recents, c, maintenant - dt.timedelta(hours=24))}
-        (rdv, e1), (lus, e2) = await asyncio.gather(
+        (rdv, e1), (tri, e2) = await asyncio.gather(
             tous(self.agenda.entre(c, debut, debut + dt.timedelta(days=1), self.fuseau) for c in agendas),
-            tous(une(c) for c in boites))
+            self.trier())
         rdv = sorted((e for liste in rdv for e in liste), key=lambda e: e["debut"])
         # un rendez-vous déjà fini n'intéresse plus personne
         heure = maintenant.strftime("%Y-%m-%d %H:%M")
         rdv = [e for e in rdv if e.get("journee_entiere") or e["fin"] >= heure]
-        a_lire = [{"boite": b["boite"], **m} for b in lus for m in b["messages"]]
         sessions = self.passerelle.sessions if self.passerelle else []
         r = {"jour": str(jour), "heure": maintenant.strftime("%H:%M"),
              "rendez_vous": rdv[:MAX_RDV], "nombre_rendez_vous": len(rdv),
-             "courriels_a_lire": a_lire[:MAX_COURRIELS], "nombre_courriels": sum(b["total"] for b in lus),
-             "lettres_d_information": sum(b["listes"] for b in lus),
+             "non_lus": tri["non_lus"], "a_lire": tri["a_lire"], "messages_a_lire": tri["messages"][:MAX_MESSAGES],
+             "ecartes": tri["ecartes"],
              "rappels": [self.rappels.vue(x) for x in self.rappels.liste
                          if debut.timestamp() <= x["quand"] < debut.timestamp() + 86400] if self.rappels else [],
              "sessions_terminees": self.suivi.finies(nuit) if self.suivi else [],
@@ -165,8 +178,9 @@ class Brief:
                            + (f", {'à' if n == 1 else 'le premier à'} {premier}" if premier else ""))
         elif "agenda" not in r.get("pas_relie", ()) and not r["erreurs"]:
             phrases.append("Aucun rendez-vous aujourd'hui")
-        if r["nombre_courriels"]:
-            phrases.append(pluriel(r["nombre_courriels"], "Un courriel à lire", "courriels à lire"))
+        if r["non_lus"]:
+            phrases.append(pluriel(r["non_lus"], "Un message non lu", "messages non lus")
+                           + f", {r['a_lire'] or 'rien'} à lire")
         if r["rappels"]:
             phrases.append(pluriel(len(r["rappels"]), "Un rappel prévu", "rappels prévus"))
         phrases += Brief.sessions_dites(r, "cette nuit")

@@ -17,7 +17,7 @@ class RechercheTest(unittest.IsolatedAsyncioTestCase):
         self.cle.write_text("x")
 
     def test_la_conversation_ne_porte_plus_la_recherche(self):
-        s = mise_en_route(config.DEFAUTS, Memoire(self.dossier / "m.json"))
+        s = mise_en_route(config.DEFAUTS, Memoire(self.dossier / "m.json"), "Charon")
         self.assertEqual([list(t) for t in s["tools"]], [["functionDeclarations"]])
 
     async def test_secours_puis_erreur_claire(self):
