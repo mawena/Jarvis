@@ -114,9 +114,9 @@ Données : `~/.local/share/jarvis/` (`memoire.json`, `rappels.json`, `comptes.js
 
 ## Structure
 - `jarvis/` : serveur (jetons, outils, mémoire, rappels, courriels, agenda, code, médias, passerelle CCS, suivi des travaux, annonces, brief du matin) ; `web/` : interface ; `deploiement/` ; `tests/`
-- Tests : `python3 -m unittest tests.test_jarvis`
+- Tests : `python3 -m unittest discover -t . -s tests`
 - L'ancien Jarvis (Rust, cerveau sur PC) : tag `archive/jarvis-rust`.
 
 ## Licences
-MIT (voir `LICENSE`). `web/vendor/` : onnxruntime-web (MIT) et modèles openWakeWord
+MIT (voir `LICENSE`). `web/vendor/` : onnxruntime-web (MIT), `hey_jarvis_fr.onnx` (entraîné pour ce projet) et modèles openWakeWord
 (Apache 2.0 pour le code, **CC BY-NC-SA 4.0 pour les modèles** : usage non commercial).

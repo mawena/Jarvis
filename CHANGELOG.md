@@ -6,6 +6,11 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.18.0] - 2026-12-27
+
+### Ajouté
+- **« Hey Jarvis » à la française** : un second modèle, entraîné sur des voix françaises, écoute avec l'ancien. Prononcé à la française, le nom est reconnu dans environ un essai sur deux (34 sur 64, voix de synthèse avec bruit de micro), contre aucun avant. La prononciation anglaise est reconnue comme avant, sans plus de réveils pour rien (0,37 par heure sur 10,7 h de sons variés, contre 0,47 ; aucun sur 8 h de parole).
+
 ## [0.17.0] - 2026-12-27
 
 ### Ajouté
