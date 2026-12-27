@@ -114,7 +114,7 @@ Données : `~/.local/share/jarvis/` (`memoire.json`, `rappels.json`, `comptes.js
 
 ## Structure
 - `jarvis/` : serveur (jetons, outils, mémoire, rappels, courriels, agenda, code, médias, passerelle CCS, suivi des travaux, annonces, brief du matin) ; `web/` : interface ; `deploiement/` ; `tests/`
-- Tests : `python3 -m unittest discover -t . -s tests`
+- Tests : `python3 -m unittest tests/test_*.py`
 - L'ancien Jarvis (Rust, cerveau sur PC) : tag `archive/jarvis-rust`.
 
 ## Licences
