@@ -190,6 +190,16 @@ class ServeurTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(Path(cfg["socket"]).stat().st_mode & 0o777, 0o660)
         await runner.cleanup()
 
+    async def test_brief_de_l_accueil(self):
+        async def lire(**corps):
+            r = await self.client.post("/api/accueil", json=corps, headers={"X-Jarvis": "1"})
+            self.assertEqual(r.status, 200)
+            return await r.json()
+        d = await lire()
+        self.assertEqual((d["rendez_vous"], d["messages_a_lire"], d["rappels"]), ([], [], []))
+        self.assertEqual(await lire(frais=True), d)            # relu moins de 10 s après : le même
+        self.assertEqual((await self.client.post("/api/accueil", json={})).status, 403)
+
     async def test_reglage_du_brief(self):
         h = {"X-Jarvis": "1"}
         r = await self.client.post("/api/brief", json={}, headers=h)

@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import time
 from pathlib import Path
 
 from aiohttp import web
@@ -33,6 +34,7 @@ from .voix import Voix
 
 ANNONCES = web.AppKey("annonces", Annonces)
 CADRE = web.AppKey("cadre", str)          # seul site autorisé à afficher la page dans un cadre
+FRAICHEUR_ACCUEIL = 120                   # secondes : brief de l'accueil de CCS
 WEB = Path(__file__).resolve().parent.parent / "web"
 CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; "
        "connect-src 'self' wss://generativelanguage.googleapis.com; img-src 'self' data:; media-src 'self' https:; "
@@ -224,6 +226,19 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
         except BriefErreur as e:
             return web.json_response({"erreur": str(e)}, status=400)
 
+    lu = {"a": -FRAICHEUR_ACCUEIL, "brief": None}
+    lecture = asyncio.Lock()
+
+    async def page_accueil(request):
+        """Le brief pour l'accueil de CCS, à l'écran seulement : rien ne passe par le modèle. Gardé
+        2 min (relire les boîtes à chaque ouverture serait lent) ; `frais` : relire maintenant."""
+        frais = (await _corps(request)).get("frais") is True
+        async with lecture:
+            age = time.monotonic() - lu["a"]
+            if age >= (10 if frais else FRAICHEUR_ACCUEIL) or lu["brief"] is None:
+                lu["brief"], lu["a"] = await brief.rassembler(), time.monotonic()
+        return web.json_response(lu["brief"])
+
     async def recevoir_messages(request):
         """Notifications de messages lues par l'appli Android, à la demande de l'utilisateur."""
         messages.recevoir(await _corps(request))
@@ -284,6 +299,7 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     app.router.add_post("/api/comptes/ajouter", ajouter_compte)
     app.router.add_post("/api/comptes/retirer", retirer_compte)
     app.router.add_post("/api/brief", regler_brief)
+    app.router.add_post("/api/accueil", page_accueil)
     app.router.add_post("/api/veille", regler_veille)
     app.router.add_post("/api/messages", recevoir_messages)
     app.router.add_post("/api/messages/etat", etat_messages)
