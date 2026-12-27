@@ -4,10 +4,15 @@ import * as ort from "/vendor/ort.wasm.min.mjs";
 ort.env.wasm.wasmPaths = "/vendor/";
 ort.env.wasm.numThreads = 1;
 
+// Deux modèles : celui d'origine (anglais) décide seul quand il est sûr ; sinon le modèle français doit
+// l'être, et l'autre avoir au moins un doute. Faux réveils : 0,37 par heure sur 10,7 h de sons variés (ancien seul : 0,47), aucun sur 8 h de parole.
+// Mêmes seuils dans MotEveil.kt (CCS, Android) : modifier les deux.
+export const SUR = 0.95, DOUTE = 0.002, SUR_FR = 0.99;
+export const reveille = (origine, francais) => origine >= SUR || (origine >= DOUTE && francais >= SUR_FR);
+
 export class Eveil {
-  constructor(surEveil, seuil = 0.5) {
+  constructor(surEveil) {
     this.surEveil = surEveil;
-    this.seuil = seuil;
     this.file = Promise.resolve();
     this.retard = 0;
     this.vider();
@@ -21,9 +26,9 @@ export class Eveil {
   }
 
   async charger() {
-    this.modeles ??= Promise.all(["melspectrogram", "embedding_model", "hey_jarvis_v0.1"]
+    this.modeles ??= Promise.all(["melspectrogram", "embedding_model", "hey_jarvis_v0.1", "hey_jarvis_fr"]
       .map((n) => ort.InferenceSession.create(`/vendor/${n}.onnx`)));
-    [this.mel, this.emb, this.mot] = await this.modeles;
+    [this.mel, this.emb, this.mot, this.motFr] = await this.modeles;
   }
 
   ajouter(bloc) {
@@ -48,9 +53,11 @@ export class Eveil {
     this.empreintes.splice(0, this.empreintes.length - 16);
     const fenetre = new Float32Array(16 * 96);
     this.empreintes.forEach((v, i) => fenetre.set(v, i * 96));
-    const [r] = Object.values(await this.mot.run({ [this.mot.inputNames[0]]: new ort.Tensor("float32", fenetre, [1, 16, 96]) }));
-    this.meilleur = Math.max(this.meilleur, r.data[0]);
-    if (r.data[0] >= this.seuil) {
+    const note = async (m) => Object.values(await m.run({ [m.inputNames[0]]: new ort.Tensor("float32", fenetre, [1, 16, 96]) }))[0].data[0];
+    const origine = await note(this.mot);
+    const francais = origine >= DOUTE && origine < SUR ? await note(this.motFr) : 0;   // inutile sinon
+    this.meilleur = Math.max(this.meilleur, origine, francais);
+    if (reveille(origine, francais)) {
       this.vider();
       this.surEveil();
     }
