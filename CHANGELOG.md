@@ -6,6 +6,17 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.16.0] - 2026-12-27
+
+### Ajouté
+- **« Trie mes messages »** : courriels et messages du téléphone ensemble, « 26 non lus, 3 à lire », puis seulement ceux qui méritent l'attention. Lettres d'information, envois automatiques, groupes et « ok merci » sont comptés à part.
+- **WhatsApp, Telegram et Gmail** lus dans les notifications du téléphone Android (demande l'appli CCS 2.43.0). Gardés 48 heures en mémoire vive, jamais écrits sur le disque. Jarvis lit, il ne répond pas.
+- **Choix de la voix** : 12 voix à écouter (bouton **Voix**), ou « prends une voix de femme ».
+- Le brief du matin annonce les messages non lus et le nombre à lire, téléphone compris.
+
+### Corrigé
+- **Jarvis ne s'entend plus parler** : pendant qu'il parle, le micro n'est transmis que si le son dépasse nettement son propre écho, appris sur l'appareil. On peut toujours lui couper la parole.
+
 ## [0.15.1] - 2026-12-26
 
 ### Corrigé

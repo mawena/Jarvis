@@ -16,6 +16,11 @@ sessions Claude Code de [CCS](https://ccs.mawena.cloud). Aucune machine puissant
   parlé à Jarvis une fois depuis son ouverture (règle des navigateurs pour le son).
 - « Fais-moi le brief » : rendez-vous et rappels du jour, courriels à lire, sessions finies dans la nuit. Jarvis
   l'annonce aussi chaque matin (7 h 30, réglable dans **Comptes**), avec des nombres seulement.
+- « J'ai des messages ? », « trie mes messages » : courriels et messages du téléphone, avec le nombre de non lus et
+  ceux qui méritent l'attention. « Qu'est-ce que Awa m'a écrit sur WhatsApp ? ». Sur Android : appli CCS, Jarvis,
+  « Lire mes messages » (il lit les notifications de WhatsApp, Telegram et Gmail). Impossible sur iPhone.
+- « Prends une voix de femme », ou le bouton **Voix** : 12 voix à écouter.
+- Pour lui couper la parole, parle un peu plus fort que lui, ou touche le cercle.
 - « Lis-moi mes courriels non lus », « qu'est-ce que Awa m'a écrit ? », « qu'ai-je demain ? » : lecture
   seule, une fois la boîte ou l'agenda relié (bouton **Comptes**).
 - « Qu'est-ce qui attend une réponse ? », « réponds PostgreSQL à Navi », « interromps CCS », « que fait le

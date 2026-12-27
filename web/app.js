@@ -25,6 +25,7 @@ let enCours = false;      // conversation demandée (connexion comprise)
 let attente = [];         // voix captée pendant la connexion : rien n'est perdu
 let activite = 0, silence = 25000, actions = 0, niveau = 0, etat = "arret";
 let poignee = null, poigneeA = 0;
+let voix = null;          // celle de la dernière conversation
 let bulles = {};
 let annonce = null;       // Jarvis parle de lui-même : le micro ne part pas, aucun outil n'agit
 const aDire = [];
@@ -86,9 +87,11 @@ function surBloc(pcm) {
   for (const v of pcm) s += v * v;
   niveau = Math.min(1, Math.sqrt(s / pcm.length) / 6000);
   if (!enCours || annonce || adieu) { if ($("eveil").checked) eveil.ajouter(pcm); return; }
-  const message = { realtimeInput: { audio: { data: base64(pcm), mimeType: "audio/pcm;rate=16000" } } };
-  if (lien) lien.envoyer(message);
-  else if (attente.length < 100) attente.push(message);
+  for (const bloc of audio.sansEcho(pcm)) {
+    const message = { realtimeInput: { audio: { data: base64(bloc), mimeType: "audio/pcm;rate=16000" } } };
+    if (lien) lien.envoyer(message);
+    else if (attente.length < 100) attente.push(message);
+  }
 }
 
 async function demarrer(aAnnoncer = null) {
@@ -106,6 +109,8 @@ async function demarrer(aAnnoncer = null) {
     const reprise = poignee && Date.now() - poigneeA < 3600e3 ? poignee : null;
     for (const essai of reprise ? [reprise, null] : [null]) {
       const s = await session();
+      if (essai && voix !== null && s.voix !== voix) continue;        // voix changée : une reprise garderait l'ancienne
+      voix = s.voix;
       silence = s.silence_s * 1000;
       for (const [i, modele] of s.modeles.entries()) {
         // un jeton ne sert qu'à une connexion : le modèle de secours en demande un autre
@@ -235,7 +240,7 @@ async function agir({ id, name, args }) {
   if (resultat.cartes?.length) [...resultat.cartes].reverse().forEach(carte);
   else if (resultat.carte) carte(resultat.carte);
   if (resultat.media) jouer(resultat.media);
-  if (name === "memoriser" || name === "oublier") avance = null;
+  if (["memoriser", "oublier", "changer_voix"].includes(name)) avance = null;
   if (resultat.confirmation) demander(resultat.confirmation);
   if (g !== generation) return;
   actions -= 1;
