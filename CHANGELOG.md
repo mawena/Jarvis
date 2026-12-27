@@ -6,6 +6,11 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.17.0] - 2026-12-27
+
+### Ajouté
+- **Brief sur l'accueil de CCS** : rendez-vous, rappels, messages à lire et travaux de la nuit, affichés sans passer par le modèle (demande CCS 2.45.0).
+
 ## [0.16.0] - 2026-12-27
 
 ### Ajouté

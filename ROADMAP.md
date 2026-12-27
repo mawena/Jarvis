@@ -60,3 +60,6 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 - [x] Jarvis ne s'entend plus parler : garde contre l'écho, web et Android
 - [ ] Essai réel de l'écho au haut-parleur, et des messages (Charles)
 - [ ] « Hey Jarvis » à la française : second modèle, seulement s'il ne se réveille pas pour rien
+
+## Accueil de CCS (0.17.0)
+- [x] Brief du jour lu par l'accueil de CCS (web, Android, iPhone), sans passer par le modèle
