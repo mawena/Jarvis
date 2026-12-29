@@ -183,7 +183,7 @@ class ServeurTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("abcdefgh", fichier.read_text())
 
     async def test_socket_reservee(self):
-        cfg = {**config.DEFAUTS, "memoire": self.dossier.name + "/m", "rappels": self.dossier.name + "/r",
+        cfg = {**config.DEFAUTS, "memoire": self.dossier.name + "/m", "echanges": self.dossier.name + "/e", "rappels": self.dossier.name + "/r",
                "socket": self.dossier.name + "/j.sock", "comptes": self.dossier.name + "/c",
                "suivi": self.dossier.name + "/s"}
         runner = await serveur.ecouter(cfg)

@@ -30,6 +30,7 @@ let bulles = {};
 let annonce = null;       // Jarvis parle de lui-même : le micro ne part pas, aucun outil n'agit
 const aDire = [];
 let dit = "";             // phrase en cours de l'utilisateur
+let tour = { moi: "", jarvis: "" };   // tour de parole, gardé par le serveur pour tous les appareils
 let adieu = 0;            // congé reçu (heure) : le micro n'est plus écouté, Jarvis finit sa phrase puis se met en veille
 let eveilPrete = false;   // « Hey Jarvis » écouté à la suite d'un congé, sans que la case ait été cochée
 let avance = null;        // jeton préparé pendant la veille : la connexion part aussitôt
@@ -63,10 +64,10 @@ function situation() {
     + "Lis la session avant d'en parler." }];
 }
 
-function aLHeure(setup) {
+function aLHeure(setup, fil) {
   const maintenant = new Date().toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" });
   const fuseau = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return { ...setup, systemInstruction: { parts: [...setup.systemInstruction.parts, ...situation(), { text: `Date et heure : ${maintenant} (${fuseau}).` }] } };
+  return { ...setup, systemInstruction: { parts: [...setup.systemInstruction.parts, ...(fil ? [{ text: fil }] : []), ...situation(), { text: `Date et heure : ${maintenant} (${fuseau}).` }] } };
 }
 
 function afficherEtat(nom, detail) {
@@ -108,7 +109,7 @@ async function demarrer(aAnnoncer = null) {
     let erreur;
     const reprise = poignee && Date.now() - poigneeA < 3600e3 ? poignee : null;
     for (const essai of reprise ? [reprise, null] : [null]) {
-      const s = await session();
+      const [s, { texte: fil }] = await Promise.all([session(), api("/api/contexte").catch(() => ({}))]);
       if (essai && voix !== null && s.voix !== voix) continue;        // voix changée : une reprise garderait l'ancienne
       voix = s.voix;
       silence = s.silence_s * 1000;
@@ -116,7 +117,7 @@ async function demarrer(aAnnoncer = null) {
         // un jeton ne sert qu'à une connexion : le modèle de secours en demande un autre
         const jeton = i ? (await api("/api/session")).jeton : s.jeton;
         try {
-          const l = await ouvrir({ jeton, modele, setup: aLHeure(s.setup), poignee: essai,
+          const l = await ouvrir({ jeton, modele, setup: aLHeure(s.setup, fil), poignee: essai,
             surMessage: (m) => g === generation && surMessage(m), surFin: (e) => g === generation && surFin(e) });
           if (g !== generation) return l.fermer();
           lien = l;
@@ -171,7 +172,14 @@ function finDePhrase() {
   dit = "";
 }
 
+function garderTour() {
+  const { moi, jarvis } = tour;
+  tour = { moi: "", jarvis: "" };
+  if (moi.trim() || jarvis.trim()) api("/api/echange", { moi, jarvis }).catch(() => {});
+}
+
 function terminer() {
+  garderTour();
   generation += 1;
   adieu = 0;
   dit = "";
@@ -213,12 +221,12 @@ function transcrire(qui, texte) {
 function surMessage(m) {
   const c = m.serverContent;
   if (c) {
-    if (c.inputTranscription?.text) { dit += c.inputTranscription.text; transcrire("moi", c.inputTranscription.text); activite = Date.now(); }
+    if (c.inputTranscription?.text) { dit += c.inputTranscription.text; tour.moi += c.inputTranscription.text; transcrire("moi", c.inputTranscription.text); activite = Date.now(); }
     if (c.modelTurn || c.outputTranscription || c.turnComplete) finDePhrase();
-    if (c.outputTranscription?.text) transcrire("jarvis", c.outputTranscription.text);
+    if (c.outputTranscription?.text) { tour.jarvis += c.outputTranscription.text; transcrire("jarvis", c.outputTranscription.text); }
     for (const p of c.modelTurn?.parts || []) if (p.inlineData) { audio.jouer(p.inlineData.data); activite = Date.now(); }
     if (c.interrupted) audio.couper();
-    if (c.turnComplete || c.interrupted) bulles = {};
+    if (c.turnComplete || c.interrupted) { bulles = {}; garderTour(); }
     if (c.turnComplete && annonce) annonce.dite = true;
     if (c.turnComplete && adieu) adieu = 1;               // sa phrase est finie
   }
@@ -317,6 +325,7 @@ $("saisie").addEventListener("submit", async (e) => {
   if (!enCours) await demarrer();
   if (!lien) return;
   ligne("moi", texte);
+  tour.moi += texte;
   bulles = {};
   activite = Date.now();
   lien.envoyer({ realtimeInput: { text: texte } });

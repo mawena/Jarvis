@@ -24,6 +24,7 @@ from .erreurs import ActionErreur
 from .guet import Guet
 from .machines import Machines
 from .messages import Messages
+from .echanges import Echanges
 from .outils import DECLARATIONS, Memoire, Outils
 from .passerelle import Passerelle
 from .rappels import Rappels
@@ -106,6 +107,7 @@ async def diffuser(annonce):
 def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passerelle=None, machines=None):
     memoire = Memoire(cfg["memoire"])
     annonces = Annonces(diffuser)
+    echanges = Echanges(cfg["echanges"], cfg["fuseau"])
     rappels = Rappels(cfg["rappels"], annonces, cfg["fuseau"])
     suivi = Suivi(annonces, cfg["suivi"])
     passerelle = passerelle or Passerelle(suivi)
@@ -123,6 +125,8 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
                               agenda=brief.agenda, fuseau=cfg["fuseau"], passerelle=passerelle, brief=brief,
                               machines=machines, guet=guet, bilan=bilan, veille=veille, routines=routines,
                               annonces=annonces, messages=messages, voix=voix, cle=cfg["cle"])
+
+    outils.echanges, outils.nom = echanges, cfg["nom"]
 
     async def fond(_app):
         taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(passerelle.tourner()),
@@ -145,6 +149,20 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
                                   "voix": voix.nom,
                                   "setup": mise_en_route(cfg, memoire, voix.nom)},
                                  headers={"Cache-Control": "no-store"})
+
+    async def contexte(_request):
+        """Le fil des derniers échanges, demandé à chaque ouverture : toujours à jour, quel que soit
+        l'appareil, même quand le jeton a été préparé d'avance."""
+        texte, externe = echanges.reprise(cfg["nom"])
+        if externe:
+            outils._se_mefier()
+        return web.json_response({"texte": texte})
+
+    async def echange(request):
+        d = await _corps(request)
+        echanges.ajouter(d.get("moi"), d.get("jarvis"), externe=outils._mefiant(), discret=outils.discret)
+        outils.discret = False
+        return web.json_response({})
 
     async def outil(request):
         d = await _corps(request)
@@ -264,7 +282,7 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
         return web.json_response(veille.vue())
 
     async def souvenirs(request):
-        """Ce que Jarvis garde : faits, rappels, routines. `effacer` retire exactement celui qui est montré."""
+        """Ce que Jarvis garde : faits, rappels, routines, échanges. `effacer` retire exactement celui qui est montré."""
         d = await _corps(request)
         quoi, ident = d.get("effacer"), str(d.get("id", ""))
         if quoi == "faits":
@@ -273,7 +291,11 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
             rappels.retirer(ident)
         elif quoi == "routines":
             routines.effacer(ident)
+        elif quoi == "echanges":
+            echanges.effacer() if ident == "tout" else echanges.retirer(ident)
         return web.json_response({
+            "echanges": [{"id": x["id"], "texte": echanges.dire(x, cfg["nom"]).replace(" Toi : ", " Jarvis : ", 1)}
+                         for x in reversed(echanges.lire()[-100:])],
             "faits": [{"id": f, "texte": f} for f in memoire.lire()],
             "rappels": [{"id": r["id"], **rappels.vue(r)} for r in rappels.liste],
             "routines": [{"id": n, "nom": n, "texte": t} for n, t in routines.lire().items()]})
@@ -289,6 +311,8 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     app = web.Application(middlewares=[protection], client_max_size=256 * 1024)
     app.router.add_post("/api/session", session)
     app.router.add_post("/api/outil", outil)
+    app.router.add_post("/api/contexte", contexte)
+    app.router.add_post("/api/echange", echange)
     app.router.add_post("/api/confirmer", confirmer)
     app.router.add_post("/api/annonces", suite)
     app.router.add_post("/api/prendre", prendre)
