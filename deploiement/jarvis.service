@@ -13,12 +13,14 @@ WorkingDirectory=/opt/jarvis
 ExecStart=/usr/bin/python3 -B -m jarvis
 Restart=on-failure
 RestartSec=3
-MemoryMax=400M
+MemoryMax=900M
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=/home/charles-gamligo/.local/share/jarvis
+# demander_a_claude : Claude renouvelle son jeton de connexion
+ReadWritePaths=-/home/charles-gamligo/.claude -/home/charles-gamligo/.claude.json
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes

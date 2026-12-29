@@ -2,7 +2,7 @@
 import { api } from "./api.js";
 
 const $ = (id) => document.getElementById(id);
-const VIDES = { faits: "Rien pour l'instant. Dis « souviens-toi que… ».", echanges: "Aucun échange gardé. Parle à Jarvis : il s'en souviendra ici.",
+const VIDES = { listes: "Aucune liste. Dis « ajoute du lait aux courses ».", faits: "Rien pour l'instant. Dis « souviens-toi que… ».", echanges: "Aucun échange gardé. Parle à Jarvis : il s'en souviendra ici.",
   rappels: "Aucun rappel. Dis « rappelle-moi… ».",
   routines: "Aucune routine. Dis « crée une routine… »." };
 

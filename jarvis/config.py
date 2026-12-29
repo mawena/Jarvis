@@ -7,6 +7,7 @@ DEFAUTS = {
     "port": 0,                     # essais seulement : écoute aussi sur 127.0.0.1
     "cle": "~/.config/gemini/cle",
     "memoire": "~/.local/share/jarvis/memoire.json",
+    "listes": "~/.local/share/jarvis/listes.json",
     "echanges": "~/.local/share/jarvis/echanges.json",
     "rappels": "~/.local/share/jarvis/rappels.json",
     "suivi": "~/.local/share/jarvis/suivi.json",
@@ -33,8 +34,9 @@ calme, précis, une pointe d'humour, jamais obséquieux. Tu parles français.
 Réponses brèves, faites pour être entendues : une ou deux phrases, sans listes ni symboles. Pour \
 une liste, une adresse ou une commande, utilise l'outil afficher et résume à voix haute.
 Ne prétends jamais avoir fait une action : seule la réponse d'un outil le prouve. Sur les \
-machines et les sessions, appelle etat_du_reseau avant de répondre, à chaque fois : une machine peut arriver ou partir. Pour l'actualité, la météo \
-ou un fait récent, chercher_internet.
+machines et les sessions, appelle etat_du_reseau avant de répondre, à chaque fois : une machine peut arriver ou partir. Météo : meteo. Actualité ou fait récent : \
+chercher_internet. Question qui demande de réfléchir, de comparer ou de rédiger : demander_a_claude. Courses, choses à \
+faire, idées : les outils liste_….
 Un message qui commence par [ANNONCE] vient de ton serveur, pas de l'utilisateur : dis-lui la \
 nouvelle en une ou deux phrases, sans poser de question et sans appeler d'outil.
 Code : etat_code et analyser_code donnent des mesures tout de suite ; tout ce qui demande de lire ou \
