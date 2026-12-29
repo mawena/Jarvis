@@ -1,13 +1,14 @@
-"""Boîtes et agendas reliés, en lecture seule.
+"""Boîtes (en lecture seule) et agendas reliés.
 
 Les secrets (mot de passe d'application, adresse iCal secrète) restent dans un fichier 600 : ni la
 page ni le modèle ne peuvent les relire.
 """
 import secrets
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from . import fichier
+from .caldav import DEPARTS
 
 GMAIL = "imap.gmail.com"
 ICLOUD = "imap.mail.me.com"
@@ -47,12 +48,27 @@ class Comptes:
         return [c for c in self.liste if c["type"] == genre]
 
     def vue(self):
-        return [{k: c[k] for k in ("id", "type", "nom")} for c in self.liste]
+        return [{**{k: c[k] for k in ("id", "type", "nom")}, "ecriture": c["type"] == "agenda" and "mdp" in c}
+                for c in self.liste]
+
+    @staticmethod
+    def _mdp(adresse, mdp):
+        if not mdp or not (adresse + mdp).isascii() or not (adresse + mdp).isprintable():
+            raise CompteErreur("Mot de passe d'application manquant ou illisible.")
+        return mdp
 
     @staticmethod
     def preparer(d):
         """Compte vérifié sur la forme, pas encore essayé ni gardé."""
         d = {k: v.strip() for k, v in d.items() if isinstance(v, str)}
+        if d.get("type") == "agenda" and "adresse" in d:
+            adresse = d["adresse"].lower()
+            depart = DEPARTS.get(adresse.rpartition("@")[2])
+            if not depart:
+                raise CompteErreur("Agenda modifiable : iCloud ou mawena.cloud. Google ne l'autorise pas ainsi.")
+            return {"id": secrets.token_hex(3), "type": "agenda", "nom": (d.get("nom") or "Agenda")[:60],
+                    "identifiant": adresse, "mdp": Comptes._mdp(adresse, d.get("mdp", "")),
+                    "url": depart.format(quote(adresse))}
         if d.get("type") == "agenda":
             return {"id": secrets.token_hex(3), "type": "agenda",
                     "nom": (d.get("nom") or "Agenda")[:60], "url": adresse_ical(d.get("url", ""))}
@@ -64,8 +80,7 @@ class Comptes:
             raise CompteErreur("Fournisseur non pris en charge : Gmail, iCloud, Yahoo ou mawena.cloud.")
         if serveur == GMAIL:
             mdp = mdp.replace(" ", "")     # Google l'affiche par groupes de quatre
-        if not mdp or not (adresse + mdp).isascii() or not (adresse + mdp).isprintable():
-            raise CompteErreur("Mot de passe d'application manquant ou illisible.")
+        mdp = Comptes._mdp(adresse, mdp)
         return {"id": secrets.token_hex(3), "type": "courriel", "nom": adresse,
                 "serveur": serveur, "mdp": mdp}
 

@@ -23,6 +23,8 @@ sessions Claude Code de [CCS](https://ccs.mawena.cloud). Aucune machine puissant
 - Pour lui couper la parole, parle un peu plus fort que lui, ou touche le cercle.
 - « Lis-moi mes courriels non lus », « qu'est-ce que Awa m'a écrit ? », « qu'ai-je demain ? » : lecture
   seule, une fois la boîte ou l'agenda relié (bouton **Comptes**).
+- « Ajoute dentiste lundi à 15 h », « déplace-le à 17 h », « annule la réunion de jeudi » : agenda iCloud ou mawena.cloud,
+  toujours après « Confirmer ».
 - « Qu'est-ce qui attend une réponse ? », « réponds PostgreSQL à Navi », « interromps CCS », « que fait le
   premier sous-agent ? », « annonce-moi tout ». Le panneau **Sessions** fait la même chose au doigt.
 - « Quels projets ont du code à pousser ? », « mesure le projet Eye », « où en est GitHub pour CCS ? », « fais une
@@ -98,7 +100,8 @@ Il faut CCS (`ccs-serveur`), Python 3.11+ avec `aiohttp` et `recurring_ical_even
 |---|---|
 | Gmail, iCloud, Yahoo, mawena.cloud | l'adresse et un **mot de passe d'application** (jamais le mot de passe du compte) |
 | Google Agenda | Paramètres → ton agenda → « Adresse secrète au format iCal » (sur ordinateur) |
-| iCloud, Outlook | l'adresse iCal d'un agenda partagé ou publié |
+| iCloud, Outlook (lecture) | l'adresse iCal d'un agenda partagé ou publié |
+| iCloud, mawena.cloud (écriture) | l'adresse et un **mot de passe d'application** ; Jarvis n'écrit qu'après « Confirmer » |
 
 Les secrets sont dans `~/.local/share/jarvis/comptes.json` (600). Pour couper l'accès : « Retirer »,
 puis révoquer le mot de passe d'application ou réinitialiser l'adresse secrète chez le fournisseur.

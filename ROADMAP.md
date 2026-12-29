@@ -72,8 +72,12 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 ## Au quotidien (0.20.0)
 - [x] Listes, météo immédiate, Claude en renfort
 
+## Écrire dans l'agenda (0.21.0)
+- [x] Créer, déplacer et annuler un rendez-vous, avec confirmation à l'écran à chaque fois (accord de Charles du 29/12/2026)
+- [x] Agenda de mawena.cloud relié
+- [ ] Relier l'agenda iCloud s'il le veut (Charles : mot de passe d'application)
+
 ## Plus proche de Jarvis (à venir)
 - [ ] Commandes du téléphone Android : alarme, appel, SMS préparé, itinéraire, ouvrir une appli
 - [ ] Rappels selon le lieu (« quand j'arrive au bureau »)
-- [ ] Créer un rendez-vous dans l'agenda (aujourd'hui en lecture seule)
 - [ ] Listes et échanges sur l'accueil de CCS
