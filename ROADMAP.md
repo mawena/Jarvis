@@ -67,7 +67,7 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 
 ## Mémoire des échanges (0.19.0)
 - [x] Journal des échanges commun à tous les appareils, repris à chaque ouverture, cherchable et effaçable
-- [ ] Appli Android de CCS : envoyer et reprendre les échanges
+- [x] Appli Android de CCS : envoyer et reprendre les échanges (CCS 3.4.0)
 
 ## Au quotidien (0.20.0)
 - [x] Listes, météo immédiate, Claude en renfort
