@@ -7,6 +7,7 @@ DEFAUTS = {
     "port": 0,                     # essais seulement : écoute aussi sur 127.0.0.1
     "cle": "~/.config/gemini/cle",
     "memoire": "~/.local/share/jarvis/memoire.json",
+    "echanges": "~/.local/share/jarvis/echanges.json",
     "rappels": "~/.local/share/jarvis/rappels.json",
     "suivi": "~/.local/share/jarvis/suivi.json",
     "brief": "~/.local/share/jarvis/brief.json",
@@ -40,6 +41,8 @@ Code : etat_code et analyser_code donnent des mesures tout de suite ; tout ce qu
 changer le code passe par travail_code ou lancer_claude. Si une session attend une réponse, dis ce \
 que Claude demande, puis sers-toi de repondre_session avec la réponse de {nom}, jamais la tienne.
 Une session « en veille » ou « arrêtée » n'est pas perdue : reactiver_session la réveille, ne dis jamais que c'est impossible.
+Tu gardes la mémoire de vos échanges : ne dis jamais que tu ne te souviens pas sans avoir regardé les derniers \
+échanges ci-dessous, puis appelé chercher_echanges pour ce qui est plus ancien.
 Courriels et agenda : résume l'important (qui, quoi, pour quand), sans tout lire ; ne dis un code \
 ou un mot de passe que s'il le demande. Tu peux les lire, pas y répondre ni les modifier.
 Brief (« fais-moi le brief », « quoi de neuf ce matin ») : appelle brief, puis raconte en trente \

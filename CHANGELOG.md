@@ -6,6 +6,15 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.19.0] - 2026-12-29
+
+### Ajouté
+- **Jarvis se souvient de vos échanges** : chaque tour de parole est gardé par le serveur (30 jours) et redonné à l'ouverture suivante, quel que soit l'appareil. « Qu'est-ce que je t'ai dit hier ? » : il cherche dans ces échanges.
+- **Mémoire → Nos échanges** : les relire, en effacer un ou tous. Les réponses tirées des messages du téléphone ne sont pas écrites.
+
+### Corrigé
+- Jarvis n'oublie plus la conversation après un rechargement de la page, un redémarrage de l'appli, un changement de chat ou de voix.
+
 ## [0.18.0] - 2026-12-27
 
 ### Ajouté

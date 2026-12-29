@@ -1,8 +1,9 @@
-// Ce que Jarvis garde (faits, rappels, routines) et ce qu'il surveille : tout se relit et s'efface.
+// Ce que Jarvis garde (faits, échanges, rappels, routines) et ce qu'il surveille : tout se relit et s'efface.
 import { api } from "./api.js";
 
 const $ = (id) => document.getElementById(id);
-const VIDES = { faits: "Rien pour l'instant. Dis « souviens-toi que… ».", rappels: "Aucun rappel. Dis « rappelle-moi… ».",
+const VIDES = { faits: "Rien pour l'instant. Dis « souviens-toi que… ».", echanges: "Aucun échange gardé. Parle à Jarvis : il s'en souviendra ici.",
+  rappels: "Aucun rappel. Dis « rappelle-moi… ».",
   routines: "Aucune routine. Dis « crée une routine… »." };
 
 function dire(texte, rate = false) {
@@ -39,6 +40,13 @@ $("reglage-veille").addEventListener("change", async (e) => {
   try { montrerVeille(await api("/api/veille", { sujet: e.target.name, actif: e.target.checked })); dire("Réglage gardé."); }
   catch (err) { e.target.checked = !e.target.checked; dire(err.message, true); }
 });
+$("effacer-echanges").onclick = async (e) => {
+  const b = e.currentTarget;
+  if (b.dataset.sur !== "1") { b.dataset.sur = "1"; b.textContent = "Effacer vraiment ?"; return; }
+  delete b.dataset.sur;
+  b.textContent = "Tout effacer";
+  try { montrer(await api("/api/souvenirs", { effacer: "echanges", id: "tout" })); dire("Effacé."); } catch (err) { dire(err.message, true); }
+};
 $("fermer-souvenirs").onclick = () => $("souvenirs").close();
 $("ouvrir-souvenirs").onclick = async () => {
   dire("");

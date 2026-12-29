@@ -70,6 +70,7 @@ L'appli Android suit le même chemin, ses outils passant par le pont CCS (`jarvi
 La voix ne passe pas par le VPS : c'est le chemin le plus court. La clé Gemini reste sur le VPS.
 
 ## Vie privée et limites
+- Vos échanges sont gardés 30 jours sur le serveur (`~/.local/share/jarvis/echanges.json`), communs à tous les appareils, pour que Jarvis reprenne le fil ; ils se relisent et s'effacent dans **Mémoire**.
 - Avant « Hey Jarvis », rien ne quitte l'appareil. Ensuite la voix, les réponses, la mémoire et le
   résultat des outils (noms de sessions et de projets) vont à Google. **Avec une clé gratuite,
   Google peut s'en servir pour améliorer ses produits** ; une clé payante l'évite.
@@ -114,7 +115,7 @@ Données : `~/.local/share/jarvis/` (`memoire.json`, `rappels.json`, `comptes.js
 
 ## Structure
 - `jarvis/` : serveur (jetons, outils, mémoire, rappels, courriels, agenda, code, médias, passerelle CCS, suivi des travaux, annonces, brief du matin) ; `web/` : interface ; `deploiement/` ; `tests/`
-- Tests : `python3 -m unittest discover -t . -s tests`
+- Tests : `python3 -m unittest tests/test_*.py`
 - L'ancien Jarvis (Rust, cerveau sur PC) : tag `archive/jarvis-rust`.
 
 ## Licences

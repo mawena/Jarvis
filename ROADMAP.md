@@ -64,3 +64,7 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 
 ## Accueil de CCS (0.17.0)
 - [x] Brief du jour lu par l'accueil de CCS (web, Android, iPhone), sans passer par le modèle
+
+## Mémoire des échanges (0.19.0)
+- [x] Journal des échanges commun à tous les appareils, repris à chaque ouverture, cherchable et effaçable
+- [ ] Appli Android de CCS : envoyer et reprendre les échanges

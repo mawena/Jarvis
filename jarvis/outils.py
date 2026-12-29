@@ -136,6 +136,8 @@ DECLARATIONS = [
         {"question": "question complète, avec le lieu et la date si utile"}, ("question",)),
     outil("mettre_en_veille", "Cesse d'écouter jusqu'au prochain « Hey Jarvis ». Quand l'utilisateur dit merci, au revoir ou "
           "te demande d'arrêter d'écouter, sans autre demande dans la phrase."),
+    outil("chercher_echanges", "Retrouve ce qui a été dit dans vos conversations des 30 derniers jours.",
+        {"texte": "mots à chercher"}, ("texte",)),
     outil("memoriser", "Retient durablement un fait ou une préférence de l'utilisateur.",
         {"texte": "le fait, en une phrase"}, ("texte",)),
     outil("oublier", "Efface les faits mémorisés qui contiennent ce texte.",
@@ -226,6 +228,8 @@ class Outils(Projets, Sessions, Pratique, media.Medias):
         self.fuseau = ZoneInfo(fuseau)
         self.attente = {}  # identifiant → (échéance, action à lancer)
         self.mefiant_jusqua = None
+        self.discret = False          # messages du téléphone lus : la réponse n'est pas écrite sur le disque
+        self.echanges, self.nom = None, "Lui"
 
     def _mefiant(self):
         """Vrai si un texte venu de l'extérieur est encore dans la conversation."""
@@ -413,6 +417,7 @@ class Outils(Projets, Sessions, Pratique, media.Medias):
         if not (self.comptes and self.comptes.de_type("courriel")) and self.messages.vu is None:
             raise CompteErreur("Rien n'est relié : ajouter une boîte mail (bouton Comptes), ou activer « Lire mes messages » "
                                "dans l'appli CCS du téléphone Android, écran Jarvis.")
+        self.discret = True
         self._se_mefier()
         tri, erreurs = await self.brief.trier()
         return {"reponse": {**tri, "messages": tri["messages"][:12], "erreurs": erreurs,
@@ -421,6 +426,7 @@ class Outils(Projets, Sessions, Pratique, media.Medias):
     async def _lire_messages(self, a):
         if self.messages.vu is None:
             raise CompteErreur("Le téléphone n'a rien envoyé : activer « Lire mes messages » dans l'appli CCS Android, écran Jarvis.")
+        self.discret = True
         self._se_mefier()
         de, appli = plat(a.get("de", "")), plat(a.get("appli", ""))
         fils = [f for f in self.messages.liste(lus=True)
@@ -494,6 +500,12 @@ class Outils(Projets, Sessions, Pratique, media.Medias):
 
     async def _mettre_en_veille(self, _a):
         return {"reponse": {"fait": True}}           # la page et l'appli s'en chargent elles-mêmes
+
+    async def _chercher_echanges(self, a):
+        lignes = self.echanges.chercher(a["texte"], self.nom) if self.echanges else []
+        if lignes:
+            self._se_mefier()         # d'anciennes réponses peuvent citer un contenu extérieur
+        return {"reponse": {"echanges": lignes}}
 
     async def _memoriser(self, a):
         self.memoire.ajouter(a["texte"])
