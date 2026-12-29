@@ -25,6 +25,7 @@ from .guet import Guet
 from .machines import Machines
 from .messages import Messages
 from .echanges import Echanges
+from .quotidien import Listes
 from .outils import DECLARATIONS, Memoire, Outils
 from .passerelle import Passerelle
 from .rappels import Rappels
@@ -127,6 +128,7 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
                               annonces=annonces, messages=messages, voix=voix, cle=cfg["cle"])
 
     outils.echanges, outils.nom = echanges, cfg["nom"]
+    listes = outils.listes = Listes(cfg["listes"])
 
     async def fond(_app):
         taches = [asyncio.create_task(rappels.tourner()), asyncio.create_task(passerelle.tourner()),
@@ -293,9 +295,12 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
             routines.effacer(ident)
         elif quoi == "echanges":
             echanges.effacer() if ident == "tout" else echanges.retirer(ident)
+        elif quoi == "listes" and listes.trouver(ident):
+            listes.retirer(ident, "tout")
         return web.json_response({
             "echanges": [{"id": x["id"], "texte": echanges.dire(x, cfg["nom"]).replace(" Toi : ", " Jarvis : ", 1)}
                          for x in reversed(echanges.lire()[-100:])],
+            "listes": [{"id": n, "nom": n, "texte": ", ".join(e)} for n, e in listes.lire().items()],
             "faits": [{"id": f, "texte": f} for f in memoire.lire()],
             "rappels": [{"id": r["id"], **rappels.vue(r)} for r in rappels.liste],
             "routines": [{"id": n, "nom": n, "texte": t} for n, t in routines.lire().items()]})

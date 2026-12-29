@@ -25,6 +25,8 @@ from .machines import resume as resume_machines
 from .noms import plat
 from .passerelle import vue
 from .pratique import Pratique
+from . import quotidien
+from .quotidien import Quotidien
 from .projets import TRAVAUX, Projets, creneau
 from .rappels import RappelErreur
 from .sessions import Sessions
@@ -146,6 +148,7 @@ DECLARATIONS = [
         {"titre": "titre court", "texte": "contenu", "lien": "URL https facultative"},
         ("titre",)),
     *pratique.DECLARATIONS,
+    *quotidien.DECLARATIONS,
 ]
 NOMS = {d["name"] for d in DECLARATIONS}
 # à confirmer à l'écran après une lecture extérieure ; la question montre le texte entier
@@ -158,6 +161,7 @@ SENSIBLES = {
     "interrompre_session": lambda a: f"Interrompre {a['session']} ?",
     "memoriser": lambda a: f"Retenir ?\n\n{a['texte']}",
     **pratique.SENSIBLES,
+    **quotidien.SENSIBLES,
 }
 
 
@@ -205,7 +209,7 @@ def resume_etat(etat):
             "travaux": (etat.get("jobs") or [])[:8], "erreurs": etat.get("errors") or []}
 
 
-class Outils(Projets, Sessions, Pratique, media.Medias):
+class Outils(Projets, Sessions, Pratique, Quotidien, media.Medias):
     trouver_radio = staticmethod(media.trouver_radio)
     creneau = staticmethod(creneau)
 

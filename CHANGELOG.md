@@ -6,6 +6,13 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.20.0] - 2026-12-29
+
+### Ajouté
+- **Listes** : « ajoute du lait aux courses », « qu'est-ce que j'ai à faire ? ». Communes à tous les appareils, visibles dans Mémoire.
+- **Météo immédiate** (Lomé par défaut, villes du Togo d'abord).
+- **Claude en renfort** : les questions qui demandent de réfléchir, comparer ou rédiger lui sont confiées (web seulement, aucun accès aux fichiers ; utilise le quota Claude).
+
 ## [0.19.0] - 2026-12-29
 
 ### Ajouté
