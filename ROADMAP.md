@@ -68,3 +68,12 @@ Assistant vocal personnel. Règle : cocher une tâche dès qu'elle est terminée
 ## Mémoire des échanges (0.19.0)
 - [x] Journal des échanges commun à tous les appareils, repris à chaque ouverture, cherchable et effaçable
 - [ ] Appli Android de CCS : envoyer et reprendre les échanges
+
+## Au quotidien (0.20.0)
+- [x] Listes, météo immédiate, Claude en renfort
+
+## Plus proche de Jarvis (à venir)
+- [ ] Commandes du téléphone Android : alarme, appel, SMS préparé, itinéraire, ouvrir une appli
+- [ ] Rappels selon le lieu (« quand j'arrive au bureau »)
+- [ ] Créer un rendez-vous dans l'agenda (aujourd'hui en lecture seule)
+- [ ] Listes et échanges sur l'accueil de CCS
