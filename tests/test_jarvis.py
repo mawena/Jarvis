@@ -176,7 +176,7 @@ class ServeurTest(unittest.IsolatedAsyncioTestCase):
             code, d = await post("/api/comptes/ajouter", **boite)
         self.assertEqual(essai.call_args[0][0]["mdp"], "abcdefgh")
         self.assertEqual((code, len(d["comptes"])), (200, 1))      # remplacée, pas doublée
-        self.assertEqual(d["comptes"][0].keys(), {"id", "type", "nom"})
+        self.assertEqual(d["comptes"][0].keys(), {"id", "type", "nom", "ecriture"})
         fichier = Path(self.dossier.name) / "c.json"
         self.assertEqual(fichier.stat().st_mode & 0o777, 0o600)
         self.assertEqual((await post("/api/comptes/retirer", id=d["comptes"][0]["id"]))[1], {"comptes": []})

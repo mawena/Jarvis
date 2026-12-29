@@ -14,7 +14,7 @@ function montrer({ comptes }) {
     const li = document.createElement("li"), nom = document.createElement("div"), type = document.createElement("small");
     const retirer = document.createElement("button");
     nom.textContent = c.nom;
-    type.textContent = TYPES[c.type] || c.type;
+    type.textContent = (TYPES[c.type] || c.type) + (c.type !== "agenda" ? "" : c.ecriture ? ", modifiable" : ", lecture seule");
     nom.append(type);
     retirer.type = "button";
     retirer.textContent = "Retirer";
@@ -30,8 +30,8 @@ function montrer({ comptes }) {
   if (!comptes.length) dire("Aucun compte relié.");
 }
 
-for (const type of ["agenda", "courriel"]) {
-  const f = $(`ajout-${type}`);
+for (const [nom, type] of [["ecriture", "agenda"], ["agenda", "agenda"], ["courriel", "courriel"]]) {
+  const f = $(`ajout-${nom}`);
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
     const bouton = f.querySelector("button");

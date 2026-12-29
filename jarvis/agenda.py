@@ -1,17 +1,16 @@
-"""Lecture d'agendas publiés au format iCal (adresse secrète de Google Agenda, iCloud, Outlook)."""
+"""Lecture des agendas : adresse iCal secrète (Google Agenda, iCloud, Outlook) ou CalDAV."""
 import asyncio
 import datetime as dt
 import time
 
 import aiohttp
 
+from .caldav import CalDAV
+from .erreurs import AgendaErreur
+
 TAILLE = 8 << 20
 FRAICHEUR = 300          # secondes pendant lesquelles un agenda téléchargé resservira
 MAX = 40
-
-
-class AgendaErreur(RuntimeError):
-    pass
 
 
 async def telecharger(url):
@@ -62,10 +61,15 @@ def evenements(ical, debut, fin, fuseau):
 
 
 class Agenda:
-    def __init__(self, telecharger=telecharger, horloge=time.monotonic):
+    def __init__(self, telecharger=telecharger, horloge=time.monotonic, caldav=None):
         self.telecharger, self.horloge, self.cache = telecharger, horloge, {}
+        self.caldav = caldav or CalDAV()
 
     async def entre(self, compte, debut, fin, fuseau):
+        if "mdp" in compte:                          # CalDAV : toujours à jour, la réponse est déjà courte
+            objets = await self.caldav.entre(compte, debut, fin)
+            return await asyncio.to_thread(lambda: [e for _, _, ical in objets
+                                                    for e in evenements(ical, debut, fin, fuseau)])
         a, ical = self.cache.get(compte["id"], (None, b""))
         if a is None or self.horloge() - a > FRAICHEUR:
             ical = await self.telecharger(compte["url"])

@@ -223,9 +223,13 @@ def application(cfg, outils=None, jeton=gemini.jeton, diffuser=diffuser, passere
     async def ajouter_compte(request):
         """Essaie le compte avant de le garder."""
         try:
-            c = comptes.preparer(await _corps(request))
+            d = await _corps(request)
+            c = comptes.preparer(d)
             if c["type"] == "agenda":
-                await telecharger(c["url"])
+                if "mdp" in c:
+                    c = await brief.agenda.caldav.relier(c, c["url"], str(d.get("calendrier", "")).strip())
+                else:
+                    await telecharger(c["url"])
             else:
                 await asyncio.to_thread(courriel.essayer, c)
         except (CompteErreur, CourrielErreur, AgendaErreur) as e:

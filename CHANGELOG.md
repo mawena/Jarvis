@@ -6,6 +6,15 @@ Toutes les évolutions notables de Jarvis. Format inspiré de
 
 ## [Non publié]
 
+## [0.21.0] - 2026-12-29
+
+### Ajouté
+- **Écrire dans l'agenda** : « ajoute dentiste lundi à 15 h », « déplace-le à 17 h », « annule la réunion de jeudi ». Le rendez-vous est montré en entier et rien n'est écrit sans « Confirmer ». Un rendez-vous déjà pris à cette heure est signalé.
+- **Agenda modifiable dans Comptes** : iCloud ou mawena.cloud, avec un mot de passe d'application (Google reste en lecture seule).
+
+### Sécurité
+- Seule la version montrée à l'écran est modifiée ou supprimée. Les rendez-vous répétés ou avec des invités ne sont pas touchés.
+
 ## [0.20.0] - 2026-12-29
 
 ### Ajouté
