@@ -14,13 +14,13 @@ from zoneinfo import ZoneInfo
 
 from . import ccs, courriel, depots, fichier, media, pratique, recherche
 from .agenda import MAX as MAX_EVENEMENTS
-from .agenda import Agenda, AgendaErreur
+from .agenda import Agenda
 from .brief import Brief, BriefErreur, tous
 from .bilan import Bilan
 from .comptes import CompteErreur
 from .courriel import CourrielErreur
 from .declarer import outil
-from .erreurs import ActionErreur
+from .erreurs import ActionErreur, AgendaErreur
 from .machines import resume as resume_machines
 from .noms import plat
 from .passerelle import vue
@@ -29,6 +29,8 @@ from . import quotidien
 from .quotidien import Quotidien
 from .projets import TRAVAUX, Projets, creneau
 from .rappels import RappelErreur
+from .rendezvous import DECLARATIONS as RENDEZ_VOUS
+from .rendezvous import RendezVous
 from .sessions import Sessions
 from .suivi import demande_dite
 from .voix import VOIX, Voix
@@ -149,6 +151,7 @@ DECLARATIONS = [
         ("titre",)),
     *pratique.DECLARATIONS,
     *quotidien.DECLARATIONS,
+    *RENDEZ_VOUS,
 ]
 NOMS = {d["name"] for d in DECLARATIONS}
 # à confirmer à l'écran après une lecture extérieure ; la question montre le texte entier
@@ -209,7 +212,7 @@ def resume_etat(etat):
             "travaux": (etat.get("jobs") or [])[:8], "erreurs": etat.get("errors") or []}
 
 
-class Outils(Projets, Sessions, Pratique, Quotidien, media.Medias):
+class Outils(Projets, Sessions, Pratique, Quotidien, RendezVous, media.Medias):
     trouver_radio = staticmethod(media.trouver_radio)
     creneau = staticmethod(creneau)
 
@@ -272,7 +275,7 @@ class Outils(Projets, Sessions, Pratique, Quotidien, media.Medias):
             return {"message": "Annulé."}
         try:
             r = await attente[1]()
-        except (ccs.CcsErreur, ActionErreur) as e:
+        except (ccs.CcsErreur, ActionErreur, AgendaErreur) as e:
             return {"message": str(e)}
         if r.get("confirmation"):
             return {"message": "Encore une confirmation :", "confirmation": r["confirmation"]}

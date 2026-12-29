@@ -66,7 +66,7 @@
 </main>
 <dialog id="comptes" aria-labelledby="titre-comptes">
   <div class="tete"><h2 id="titre-comptes">Comptes</h2><button id="fermer-comptes" type="button">Fermer</button></div>
-  <p class="info">Jarvis lit, sans rien modifier ni envoyer. Ce qu'il lit passe par Google (Gemini).</p>
+  <p class="info">Jarvis lit tes mails sans y répondre. Dans un agenda modifiable, il n'écrit qu'après ton « Confirmer ». Ce qu'il lit passe par Google (Gemini).</p>
   <ul id="liste-comptes"></ul>
   <p id="etat-comptes" role="status"></p>
   <div class="reglage">
@@ -91,8 +91,17 @@
     </div>
   </form>
   <div class="ajouts">
+    <form id="ajout-ecriture">
+      <h3>Ajouter un agenda modifiable</h3>
+      <p class="info">iCloud ou mawena.cloud, avec un mot de passe d'application. Pour iCloud : <a href="https://account.apple.com/account/manage" target="_blank" rel="noopener">en créer un</a> (« Mots de passe pour app »).</p>
+      <label>Nom<input name="nom" type="text" autocomplete="off" placeholder="Perso" maxlength="60"></label>
+      <label>Adresse<input name="adresse" type="email" autocomplete="off" required placeholder="toi@icloud.com"></label>
+      <label>Mot de passe d'application<input name="mdp" type="password" autocomplete="off" required></label>
+      <label>Calendrier (facultatif)<input name="calendrier" type="text" autocomplete="off" placeholder="Le principal" maxlength="60"></label>
+      <button type="submit" class="fort">Ajouter l'agenda</button>
+    </form>
     <form id="ajout-agenda">
-      <h3>Ajouter un agenda</h3>
+      <h3>Ajouter un agenda en lecture</h3>
       <p class="info">Google Agenda, sur ordinateur : Paramètres, ton agenda, « Adresse secrète au format iCal ».</p>
       <label>Nom<input name="nom" type="text" autocomplete="off" placeholder="Perso" maxlength="60"></label>
       <label>Adresse iCal<input name="url" type="password" autocomplete="off" required placeholder="https://calendar.google.com/…"></label>
